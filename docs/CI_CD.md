@@ -27,7 +27,7 @@ flowchart TD
     cd --> publish["publish job (GitHub-hosted)<br/>build API image, push to GHCR"]
     publish --> deploy["deploy job (self-hosted runner on the VM)<br/>write .env, pull image, docker compose up"]
     deploy --> mig["API container starts<br/>entrypoint runs alembic upgrade head"]
-    mig --> smoke["Smoke test through the public HTTPS URL<br/>/api/health and /api/docs"]
+    mig --> smoke["Smoke test through the public HTTPS URL<br/>/api/health, /api/docs and /api/dashboard/"]
     smoke --> live["Live at signalscape.boonbrigoli.site"]
 ```
 
@@ -110,7 +110,7 @@ Runs on the runner `signalscape-vm` (labels `self-hosted, Linux, X64, signalscap
 
    The `prod` profile adds the Caddy service. Compose recreates only services whose image or config changed. Named volumes (`postgres_data`, `uploads_data`, `caddy_data`, `caddy_config`) survive.
 5. **Migrations:** there is no separate migration step. The API image's entrypoint (`api/entrypoint.sh`) runs `alembic upgrade head` and then starts `uvicorn` on port 8000, so every container start applies pending migrations before the API serves traffic.
-6. **Smoke test** (needs secret `API_BASE_URL`; fails if unset). It calls `$API_BASE_URL/api/health` up to 12 times, 5 seconds apart (a loop, because the VM's Ubuntu 20.04 `curl` has no `--retry-all-errors`), then requests `$API_BASE_URL/api/docs`. Both go through the public HTTPS URL, so DNS, Caddy and the certificate are exercised too. The job fails after 12 failed health checks.
+6. **Smoke test** (needs secret `API_BASE_URL`; fails if unset). It calls `$API_BASE_URL/api/health` up to 12 times, 5 seconds apart (a loop, because the VM's Ubuntu 20.04 `curl` has no `--retry-all-errors`), then requests `$API_BASE_URL/api/docs` and `$API_BASE_URL/api/dashboard/`. All three go through the public HTTPS URL, so DNS, Caddy and the certificate are exercised too. The job fails after 12 failed health checks.
 
 ### What runs on the server after a deploy
 
