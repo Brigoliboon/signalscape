@@ -112,4 +112,5 @@ jobs:
             sleep 5
           done
           curl -fsS "$API_BASE_URL/api/docs" >/dev/null
+          curl -fsS "$API_BASE_URL/api/dashboard/" >/dev/null
           echo "Smoke test passed"

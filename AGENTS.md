@@ -11,7 +11,7 @@ SignalScape is a Flutter Android app plus a FastAPI REST API that maps a buildin
 - If a task isn't in either file, stop and ask before building it. Don't add scope.
 
 ## Repo layout
-- `api/`: FastAPI backend, Postgres, Docker, migrations, tests.
+- `api/`: FastAPI backend, Postgres, Docker, migrations, tests. The browser dashboard lives in `api/app/static/dashboard/` and is served at `/api/dashboard/`.
 - `app/`: Flutter Android app (includes the Three.js 3D view in a WebView).
 - `.github/workflows/`: CI and CD.
 - Don't create new top-level folders without asking.
@@ -20,7 +20,7 @@ SignalScape is a Flutter Android app plus a FastAPI REST API that maps a buildin
 - **App:** Flutter (Android only). Plugins for Wi-Fi scan, step counter, gyroscope/compass, barometer. 3D view uses Three.js in a WebView.
 - **API:** Python 3.12, FastAPI, SQLAlchemy 2, Alembic, Pydantic v2, passlib with bcrypt, JWT, NumPy/SciPy.
 - **Database:** PostgreSQL.
-- **Tests:** pytest with pytest-cov (backend), `flutter test` (app).
+- **Tests:** pytest with pytest-cov (backend), `flutter test` (app), and `node --test tests/js/dashboard.test.mjs` from `api/` for the dashboard helpers.
 - **Deploy:** Docker Compose with Caddy (HTTPS), GitHub Actions with a self-hosted runner on the server.
 - Out of scope: cellular data, iOS, trained ML models (gap filling is interpolation math: IDW or kriging).
 
@@ -62,13 +62,22 @@ Conventional commits: `feat:`, `fix:`, `test:`, `docs:`, `ci:`, `chore:`, `refac
 - Ask for location permission with a clear reason screen.
 - At least 8 screens total (see `REQUIREMENTS.md`).
 
+## Browser dashboard
+The browser dashboard is plain static files in `api/app/static/dashboard/`, served at `/api/dashboard/`. Caddy redirects the site root there. There is no build step. Python tests in `api/tests/test_dashboard.py` check the headers and that the page loads only its own files. The pure helpers have Node tests; from `api/`:
+
+```bash
+node --test tests/js/dashboard.test.mjs
+```
+
+CI runs those Node tests.
+
 ## Testing and CI
-- CI runs on every push and pull request: lint, unit and integration tests (Postgres container), OpenAPI check, Docker build, dependency scan, `flutter analyze`, `flutter test`, APK build.
+- CI runs on every push and pull request: lint, unit and integration tests (Postgres container), the dashboard JavaScript tests, OpenAPI check, Docker build, dependency scan, `flutter analyze`, `flutter test`, APK build.
 - **Backend line coverage must stay at 60% or more.** CI fails below that. Don't lower the threshold.
 - A red CI blocks the merge. Fix it; don't skip or disable tests.
 
 ## Deployment
-- Merges to `main` trigger the deploy job on the self-hosted runner: build the image, run migrations, restart with Docker Compose behind Caddy, then smoke test `/api/health`.
+- Merges to `main` trigger the deploy job on the self-hosted runner: build the image, run migrations, restart with Docker Compose behind Caddy, then smoke test `/api/health`, `/api/docs` and `/api/dashboard/`.
 - The final release is tagged `v1.0`.
 
 ## Security and privacy (RA 10173)

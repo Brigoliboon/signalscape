@@ -298,11 +298,11 @@ This is a separate map mode from the strongest-signal heatmap and from a simple 
 
 #### v1.1-6.6 AI analysis report
 
-- FR-36: For a selected survey or a consolidated campus view, the API generates an AI-written analysis report with a summary of coverage (including dead and weak areas) and recommendations, which DTO can export (for example PDF or a shareable document, plus a text or Markdown original). v1.0 has no AI provider: coverage gap-filling is IDW, not a model (AGENTS.md, FR-13). The report is a new server-side call that uses one configured provider, with the API key in the existing secrets setup (CD-4), not in the repo.
+- FR-36: For a selected survey or a consolidated campus view, the API generates an AI-written analysis report with a summary of coverage (including dead and weak areas) and recommendations. DTO can copy the report or download it as Markdown (`.md`). v1.0 has no AI provider: coverage gap-filling is IDW, not a model (AGENTS.md, FR-13). The report is a new server-side call that uses one configured provider, with the API key in the existing secrets setup (CD-4), not in the repo.
 
 #### v1.1-6.7 Web dashboard
 
-- FR-37: A browser dashboard at `https://signalscape.boonbrigoli.site` (C-8) where a signed-in Admin can open the consolidated campus maps, the dead and weak layer, router coverage mode, and the analysis report on a larger screen. Reuse the existing Three.js viewer and the GeoJSON coverage where possible. Add a browser sign-in and a campus / building / survey picker; the current `/api/viewer` page does not have those. Role rules stay as in FR-2 and FR-3. This is not a Flutter web port of the survey app.
+- FR-37: A browser dashboard at `https://signalscape.boonbrigoli.site` (C-8) where a signed-in user can open the consolidated campus maps, the dead and weak layer, router coverage mode, and the analysis report on a larger screen. Role rules stay as in FR-2 and FR-3: Admin, Surveyor (their own surveys) and Viewer (surveys shared with them). Reuse the existing Three.js viewer and the GeoJSON coverage where possible. Add a browser sign-in and a campus / building / survey picker; the current `/api/viewer` page does not have those. This is not a Flutter web port of the survey app.
 
 ### v1.1-7. Technical stack (from v1.0)
 
@@ -356,6 +356,13 @@ None remaining. Decisions are recorded in section 14.
 ### v1.1-14. Change log
 
 Newest first. Times are Asia/Manila (UTC+8).
+
+#### 2026-11-27
+- 19:23: [PR #40](https://github.com/Brigoliboon/signalscape/pull/40) merged. Caddy redirects the site root to `/api/dashboard/`.
+- 19:13: [PR #39](https://github.com/Brigoliboon/signalscape/pull/39) merged. Dashboard UX rework (choose, look, understand) with no API change.
+
+#### 2026-11-26
+- 22:48: [PR #38](https://github.com/Brigoliboon/signalscape/pull/38) merged. Campus sites and consolidation of selected surveys (FR-33, FR-34), outdoor GPS capture (FR-35), the admin surveyor overview in the app (FR-30 to FR-32), AI analysis reports with Markdown export (FR-36), and the browser dashboard (FR-37).
 
 #### 2026-11-18
 - 12:20: Approved plan copied from the drafts into this file and `IMPLEMENTATION.md` (branch `docs/v1.1-plan`). FR-14 is marked as replaced by FR-23.
