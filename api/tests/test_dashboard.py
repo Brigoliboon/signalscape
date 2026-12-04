@@ -13,7 +13,8 @@ from app.api.dashboard import DASHBOARD_DIR, SECURITY_HEADERS
 SCRIPTS = ["dashboard.mjs", "lib.mjs", "mapview.mjs"]
 STYLES = ["tokens.css", "dashboard.css", "icons.css"]
 OUR_FILES = ["index.html", *STYLES, *SCRIPTS]
-# The icons are inline SVG in CSS data: URIs; their XML namespace is a name, not a request.
+# The icons are inline SVG in CSS data: URIs;
+# their XML namespace is a name, not a request.
 SVG_NAMESPACE = "xmlns=%22http://www.w3.org/2000/svg%22"
 
 
