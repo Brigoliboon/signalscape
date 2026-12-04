@@ -3,12 +3,13 @@
 
 export const EARTH_RADIUS_M = 6371008.8;
 
-// Colors that stay apart for the common kinds of color blindness. The legend and
-// the tap info always add the level name as text, so color is never the only cue.
+// The phone app's level colours (app/lib/theme.dart), the same as the dashboard.
+// The legend and the tap info always add the level name as text, so colour is
+// never the only cue.
 export const LEVEL_COLORS = Object.freeze({
-  good: '#1a9850',
-  fair: '#f2a900',
-  dead: '#d73027',
+  good: '#22C55E',
+  fair: '#FBBF24',
+  dead: '#FB7185',
 });
 
 export const LEVEL_NAMES = Object.freeze({
@@ -39,10 +40,14 @@ export function legendEntries(thresholds) {
   ];
 }
 
-// The dead and weak zone layer (FR-26). The app draws the same layer in
-// app/lib/core/zones.dart; keep the opacity and the hatch in step with it.
-export const ZONE_ALPHA = 0.35;
-export const ZONE_HATCH_ALPHA = 0.85;
+// The dead and weak zone layer (FR-26). On the dark Graphite scene the layer is a
+// hatch only: the heatmap already shows the level, so there is no fill, and dead
+// cells get a dark diagonal hatch. The app draws its own zone layer in
+// app/lib/core/zones.dart, which keeps the v1.1 fill until the phone gets this look.
+export const ZONE_ALPHA = 0;
+export const ZONE_HATCH_ALPHA = 0.6;
+// The hatch is the Graphite ground colour (#08090B).
+export const ZONE_HATCH_RGB = Object.freeze([8, 9, 11]);
 export const ZONE_HATCH_PERIOD = 6;
 export const ZONE_HATCH_WIDTH = 2;
 export const ZONE_PIXELS_PER_CELL = 8;
@@ -57,8 +62,8 @@ export function zoneLegendEntries(thresholds) {
 
 /**
  * RGBA pixels of the zone layer for a grid (row 0 of the picture = the north row,
- * as a canvas wants it): weak cells amber, dead cells red with a diagonal hatch,
- * good and empty cells clear. `scale` pixels per cell.
+ * as a canvas wants it): dead cells get a dark diagonal hatch, weak cells are
+ * filled at ZONE_ALPHA (0 on the Graphite scene), good and empty cells clear. `scale` pixels per cell.
  */
 export function zonePixels(values, cols, rows, thresholds, scale = ZONE_PIXELS_PER_CELL) {
   const width = cols * scale;
@@ -78,10 +83,12 @@ export function zonePixels(values, cols, rows, thresholds, scale = ZONE_PIXELS_P
       const isDead = level === 'dead';
       const rgb = isDead ? dead : fair;
       const i = (py * width + px) * 4;
-      out[i] = rgb[0];
-      out[i + 1] = rgb[1];
-      out[i + 2] = rgb[2];
-      out[i + 3] = isDead && (px + py) % ZONE_HATCH_PERIOD < ZONE_HATCH_WIDTH ? hatchA : fillA;
+      const hatch = isDead && (px + py) % ZONE_HATCH_PERIOD < ZONE_HATCH_WIDTH;
+      const color = hatch ? ZONE_HATCH_RGB : rgb;
+      out[i] = color[0];
+      out[i + 1] = color[1];
+      out[i + 2] = color[2];
+      out[i + 3] = hatch ? hatchA : fillA;
     }
   }
   return { width, height, data: out };
@@ -270,19 +277,22 @@ export function legendStartsOpen(stored, widthPx) {
 }
 
 // Router coverage mode (FR-27 to FR-29). The app draws the same mode in
-// app/lib/core/router_data.dart; keep the palette, opacities and texts in step.
-// Router identity colours are blues and purples, never the green, amber or red of
-// signal levels, which stay for the weak and dead gaps between routers, and not
-// the violet of the walked path.
+// app/lib/core/router_data.dart; keep the opacities and texts in step.
+// Router identity colours are light blues, pinks, violets and white, never the
+// green, amber or red of signal levels, which stay for the weak and dead gaps
+// between routers, and not the violet of the walked path. On the dark Graphite
+// scene every colour is at least 4.7:1 against #08090B and the colours stay apart
+// from each other (the "Router n" label is always shown for colour-blind users).
+// The phone keeps its v1.1 palette until it gets this look.
 export const ROUTER_PALETTE = Object.freeze([
-  '#1d4ed8',
-  '#c026d3',
-  '#0891b2',
-  '#4f46e5',
-  '#0284c7',
-  '#475569',
-  '#1e3a8a',
-  '#6b21a8',
+  '#3b82f6',
+  '#f0abfc',
+  '#ffffff',
+  '#38bdf8',
+  '#8b5cf6',
+  '#94a3b8',
+  '#d946ef',
+  '#bfdbfe',
 ]);
 export const FOOTPRINT_GOOD_ALPHA = 0.45;
 export const FOOTPRINT_FAIR_ALPHA = 0.22;
@@ -291,7 +301,7 @@ export const LINK_COLORS = Object.freeze({
   dead: LEVEL_COLORS.dead,
   weak: LEVEL_COLORS.fair,
   covered: '#ffffff',
-  no_data: '#9ca3af',
+  no_data: '#67737f',
 });
 
 /** The colour of router number n (1 = the first). */

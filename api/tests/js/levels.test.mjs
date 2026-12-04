@@ -10,6 +10,7 @@ import {
   POSITION_NOT_DETERMINED,
   ZONE_ALPHA,
   ZONE_HATCH_ALPHA,
+  ZONE_HATCH_RGB,
   zoneLegendEntries,
   zonePixels,
   FOOTPRINT_FAIR_ALPHA,
@@ -241,6 +242,9 @@ test('zone pixels: weak amber, dead red and hatched, good and empty clear', () =
   assert.deepEqual([...weak], [fill]);
   assert.deepEqual([...dead].sort(), [fill, hatch].sort());
   assert.deepEqual(rgb(19, 3), hexToRgb(LEVEL_COLORS.dead));
+  // The hatch lines are the dark Graphite ground, not the dead colour.
+  assert.deepEqual(rgb(18, 0), [...ZONE_HATCH_RGB]);
+  assert.equal(alpha(18, 0), hatch);
   // looser thresholds: -70 is good and -90 only weak
   const loose = zonePixels([-50, -70, -90, null], 4, 1, { good_dbm: -72, dead_dbm: -95 }, scale);
   assert.equal(loose.data[(3 * 32 + 11) * 4 + 3], 0);
@@ -254,14 +258,66 @@ test('zone pixels: row 0 of the picture is the north row', () => {
   assert.ok(p.data[(5 * 4 + 1) * 4 + 3] > 0); // bottom (south) is shaded
 });
 
+test('level colours are the phone app colours', () => {
+  assert.deepEqual({ ...LEVEL_COLORS }, { good: '#22C55E', fair: '#FBBF24', dead: '#FB7185' });
+});
+
 test('router colours are not signal colours and repeat (FR-27)', () => {
-  const signal = Object.values(LEVEL_COLORS);
-  for (const color of ROUTER_PALETTE) assert.ok(!signal.includes(color));
-  assert.equal(routerColor(1), '#1d4ed8');
+  const signal = Object.values(LEVEL_COLORS).map((c) => c.toLowerCase());
+  for (const color of ROUTER_PALETTE) assert.ok(!signal.includes(color.toLowerCase()));
+  assert.equal(routerColor(1), '#3b82f6');
   assert.equal(routerColor(ROUTER_PALETTE.length + 1), routerColor(1));
   assert.equal(routerColor(0), routerColor(1));
   assert.equal(LINK_COLORS.dead, LEVEL_COLORS.dead);
   assert.equal(LINK_COLORS.weak, LEVEL_COLORS.fair);
+});
+
+// WCAG relative luminance and contrast ratio.
+function luminance(hex) {
+  const lin = (c) => {
+    const v = c / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  const [r, g, b] = hexToRgb(hex).map(lin);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contrast(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+// CIELAB (D65), for a plain colour distance without a colour library.
+function lab(hex) {
+  const lin = (c) => {
+    const v = c / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  const [r, g, b] = hexToRgb(hex).map(lin);
+  const f = (t) => (t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116);
+  const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047);
+  const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
+  const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+
+test('every router colour reads on the dark 3D scene (3:1 or more on #08090B)', () => {
+  for (const color of ROUTER_PALETTE) {
+    assert.ok(contrast(color, '#08090B') >= 3, `${color} is ${contrast(color, '#08090B').toFixed(2)}:1`);
+  }
+});
+
+test('router colours stay apart from each other (CIELAB distance 15 or more)', () => {
+  for (let i = 0; i < ROUTER_PALETTE.length; i += 1) {
+    for (let j = i + 1; j < ROUTER_PALETTE.length; j += 1) {
+      const a = lab(ROUTER_PALETTE[i]);
+      const b = lab(ROUTER_PALETTE[j]);
+      const distance = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      assert.ok(distance >= 15, `${ROUTER_PALETTE[i]} and ${ROUTER_PALETTE[j]} are only ${distance.toFixed(1)} apart`);
+    }
+  }
+});
+
+test('a link with no data is grey, not a router colour', () => {
+  assert.ok(!ROUTER_PALETTE.includes(LINK_COLORS.no_data));
 });
 
 test('footprint pixels: good stronger than fair, dead and empty clear (FR-28)', () => {

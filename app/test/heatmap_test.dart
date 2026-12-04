@@ -33,10 +33,14 @@ const nan = double.nan;
 
 void main() {
   group('colour ramp', () {
-    test('red at -30, green at -67, dark blue at -100, clamped outside', () {
-      expect(rampColor(-30), [0xe3, 0x21, 0x1c]);
-      expect(rampColor(-67), [0x38, 0xb5, 0x4a]);
-      expect(rampColor(-100), [0x1b, 0x21, 0x66]);
+    test('pale aqua at -30, deep rose at -100, clamped outside', () {
+      expect(rampColor(-30), [0xa5, 0xf3, 0xfc]);
+      // The key stops of the unified ramp sit on the 1 dBm table.
+      expect(rampColor(-46), [0x2d, 0xd4, 0xbf]); // teal
+      expect(rampColor(-58), [0x22, 0xc5, 0x5e]); // the good green
+      expect(rampColor(-76), [0xfb, 0xbf, 0x24]); // the weak amber
+      expect(rampColor(-88), [0xfb, 0x71, 0x85]); // the dead rose
+      expect(rampColor(-100), [0xbe, 0x12, 0x3c]);
       expect(rampColor(-10), rampColor(-30));
       expect(rampColor(-120), rampColor(-100));
       for (final s in rampStops) {
@@ -44,21 +48,29 @@ void main() {
       }
     });
 
-    test('blends linearly between stops', () {
-      // -51 is halfway between orange (-45) and yellow (-57).
-      expect(rampColor(-51), [
-        ((0xf7 + 0xfb) / 2).round(),
-        ((0x86 + 0xe5) / 2).round(),
-        ((0x1e + 0x1a) / 2).round(),
+    test('is a 1 dBm table and blends linearly between rows', () {
+      expect(rampStops.length, 71);
+      for (var i = 0; i < rampStops.length; i++) {
+        expect(rampStops[i].dbm, -30 - i);
+      }
+      // -50.5 is halfway between the rows at -50 and -51.
+      final a = rampStops[20];
+      final b = rampStops[21];
+      expect(a.dbm, -50);
+      expect(rampColor(-50.5), [
+        (a.r + (b.r - a.r) * 0.5).round(),
+        (a.g + (b.g - a.g) * 0.5).round(),
+        (a.b + (b.b - a.b) * 0.5).round(),
       ]);
     });
 
-    test('stops run strong to weak and the legend ticks lie on the bar', () {
+    test('stops run strong to weak, the legend bar runs weak to strong', () {
       final dbm = rampStops.map((s) => s.dbm).toList();
       expect([...dbm]..sort((a, b) => b.compareTo(a)), dbm);
-      expect(rampFraction(-30), 0);
-      expect(rampFraction(-100), 1);
+      expect(rampFraction(-100), 0);
+      expect(rampFraction(-30), 1);
       expect(rampFraction(-65), 0.5);
+      expect(legendTicks, [-100, -90, -80, -67, -50, -30]);
       expect(legendTicks.every((t) => t <= -30 && t >= -100), isTrue);
     });
   });
@@ -172,7 +184,7 @@ void main() {
 
     test('ramp colour, soft edge and confidence fade', () {
       final px = renderHeatRgba(f);
-      expect(px.sublist(0, 4), [0xe3, 0x21, 0x1c, 255]);
+      expect(px.sublist(0, 4), [0xa5, 0xf3, 0xfc, 255]);
       expect(px.sublist(4, 7), rampColor(-95));
       expect(px[2 * 4 + 3], 128, reason: 'half coverage is half opaque');
       expect(

@@ -5,31 +5,99 @@
 // The API still sends a plain grid (1 m cells, null = no data, confidence 0..1).
 // This module turns it into a continuous picture:
 //   1. upsampleGrid: bilinear upsampling that never mixes in empty cells.
-//   2. renderPixels: dBm -> rainbow ramp, with soft edges and the confidence fade.
-//   3. contourSegments: marching squares, a thin line every few dB.
+//   2. renderPixels: dBm -> the unified ramp, with soft edges and the confidence fade.
+//   3. contourSegments: marching squares, a thin line every few dB or at fixed levels
+//      (the good and dead limits).
 
 import { MIN_CONFIDENCE_SHARE, confidenceOf, hexToRgb } from './levels.mjs';
 
 /**
- * The colour ramp, strong to weak, like Acrylic Wi-Fi Heatmaps. Colours are
- * interpolated linearly in RGB between these stops, and clamped outside them.
- * -67 dBm (green) is also the default "good" threshold.
+ * The unified ramp, strong to weak: pale aqua at -30 dBm, teal, green (-58),
+ * olive, amber (-76), rose (-88) and deep rose at -100 dBm. The stops were
+ * interpolated in OKLab and are shipped as a 1 dBm table, the same rows as
+ * app/lib/core/heatmap.dart, so linear RGB between rows stays within ΔE 1 of the
+ * curve. Values are clamped outside the table. The level colours of the 2D map
+ * (good green, weak amber, dead rose) sit on this ramp.
  */
 export const RAMP_STOPS = Object.freeze([
-  { dbm: -30, color: '#e3211c' }, // red: very strong
-  { dbm: -45, color: '#f7861e' }, // orange
-  { dbm: -57, color: '#fbe51a' }, // yellow
-  { dbm: -67, color: '#38b54a' }, // green
-  { dbm: -78, color: '#18c8dc' }, // cyan
-  { dbm: -90, color: '#2b5fd9' }, // blue
-  { dbm: -100, color: '#1b2166' }, // dark blue: nothing usable
+  { dbm: -30, color: '#A5F3FC' },
+  { dbm: -31, color: '#9FF1F8' },
+  { dbm: -32, color: '#9AEFF4' },
+  { dbm: -33, color: '#94EDF0' },
+  { dbm: -34, color: '#8EEBED' },
+  { dbm: -35, color: '#88E9E9' },
+  { dbm: -36, color: '#81E8E5' },
+  { dbm: -37, color: '#7BE6E1' },
+  { dbm: -38, color: '#74E4DD' },
+  { dbm: -39, color: '#6EE2D9' },
+  { dbm: -40, color: '#66E0D6' },
+  { dbm: -41, color: '#5FDED2' },
+  { dbm: -42, color: '#57DCCE' },
+  { dbm: -43, color: '#4EDACA' },
+  { dbm: -44, color: '#45D8C6' },
+  { dbm: -45, color: '#3AD6C3' },
+  { dbm: -46, color: '#2DD4BF' },
+  { dbm: -47, color: '#2BD3B8' },
+  { dbm: -48, color: '#2AD2B0' },
+  { dbm: -49, color: '#29D1A9' },
+  { dbm: -50, color: '#27CFA1' },
+  { dbm: -51, color: '#26CE99' },
+  { dbm: -52, color: '#25CD92' },
+  { dbm: -53, color: '#24CC8A' },
+  { dbm: -54, color: '#24CA81' },
+  { dbm: -55, color: '#23C979' },
+  { dbm: -56, color: '#22C870' },
+  { dbm: -57, color: '#22C667' },
+  { dbm: -58, color: '#22C55E' },
+  { dbm: -59, color: '#3AC35A' },
+  { dbm: -60, color: '#49C156' },
+  { dbm: -61, color: '#56BF52' },
+  { dbm: -62, color: '#61BD4E' },
+  { dbm: -63, color: '#6ABB49' },
+  { dbm: -64, color: '#73B945' },
+  { dbm: -65, color: '#7BB740' },
+  { dbm: -66, color: '#82B43B' },
+  { dbm: -67, color: '#89B235' },
+  { dbm: -68, color: '#8FB02F' },
+  { dbm: -69, color: '#9EB22E' },
+  { dbm: -70, color: '#ACB42D' },
+  { dbm: -71, color: '#B9B62C' },
+  { dbm: -72, color: '#C7B82B' },
+  { dbm: -73, color: '#D4BA2A' },
+  { dbm: -74, color: '#E1BC28' },
+  { dbm: -75, color: '#EEBE26' },
+  { dbm: -76, color: '#FBBF24' },
+  { dbm: -77, color: '#FBB936' },
+  { dbm: -78, color: '#FCB344' },
+  { dbm: -79, color: '#FCAD4E' },
+  { dbm: -80, color: '#FCA757' },
+  { dbm: -81, color: '#FCA15F' },
+  { dbm: -82, color: '#FC9B66' },
+  { dbm: -83, color: '#FC946C' },
+  { dbm: -84, color: '#FC8D72' },
+  { dbm: -85, color: '#FC8777' },
+  { dbm: -86, color: '#FC807C' },
+  { dbm: -87, color: '#FB7981' },
+  { dbm: -88, color: '#FB7185' },
+  { dbm: -89, color: '#F66B7F' },
+  { dbm: -90, color: '#F16479' },
+  { dbm: -91, color: '#EC5D72' },
+  { dbm: -92, color: '#E7576C' },
+  { dbm: -93, color: '#E25066' },
+  { dbm: -94, color: '#DD4960' },
+  { dbm: -95, color: '#D8425A' },
+  { dbm: -96, color: '#D33A54' },
+  { dbm: -97, color: '#CD324E' },
+  { dbm: -98, color: '#C82948' },
+  { dbm: -99, color: '#C31F42' },
+  { dbm: -100, color: '#BE123C' },
 ]);
 
 export const RAMP_STRONG_DBM = RAMP_STOPS[0].dbm;
 export const RAMP_WEAK_DBM = RAMP_STOPS[RAMP_STOPS.length - 1].dbm;
 
 /** Ticks on the legend bar. */
-export const LEGEND_TICKS = Object.freeze([-30, -45, -60, -75, -90, -100]);
+export const LEGEND_TICKS = Object.freeze([-100, -90, -80, -67, -50, -30]);
 
 export const DEFAULT_CONTOUR_STEP_DB = 5;
 export const DEFAULT_UPSAMPLE = 6;
@@ -56,9 +124,9 @@ export function rampColor(dbm) {
   return STOP_RGB[STOP_RGB.length - 1].slice();
 }
 
-/** Position of a dBm value along the legend bar: 0 = strongest end, 1 = weakest. */
+/** Position of a dBm value along the legend bar: 0 = weakest end (left), 1 = strongest. */
 export function rampFraction(dbm) {
-  const t = (RAMP_STRONG_DBM - dbm) / (RAMP_STRONG_DBM - RAMP_WEAK_DBM);
+  const t = (dbm - RAMP_WEAK_DBM) / (RAMP_STRONG_DBM - RAMP_WEAK_DBM);
   return Math.min(1, Math.max(0, t));
 }
 
@@ -171,15 +239,23 @@ const SEGMENTS = [
   [[2, 3]], [[0, 2]], null, [[1, 2]], [[3, 1]], [[0, 1]], [[3, 0]], [],
 ];
 
+/** Contour levels every `step` dB strictly inside (lo, hi), as the step loop always did. */
+function stepLevels(lo, hi, step) {
+  const out = [];
+  for (let level = Math.ceil(lo / step) * step; level < hi; level += step) out.push(level);
+  return out;
+}
+
 /**
- * Contour lines of the picture at every `step` dB (multiples of step, so -50, -55 ...).
+ * Contour lines of the picture at every `step` dB (multiples of step, so -50, -55 ...),
+ * or only at the given `levels` (for example the good and dead limits) when set.
  * Returns a flat Float32Array [x0, y0, x1, y1, ...] in pixel units, y down, where
  * pixel (i, j) has its centre at (i + 0.5, j + 0.5). Lines are only made between
  * pixels that have data, are at least CONTOUR_MIN_COVERAGE solid and are not below
  * minRssi, so there are none in the fade-out or in empty areas.
  */
-export function contourSegments(field, { step = DEFAULT_CONTOUR_STEP_DB, minRssi = RAMP_WEAK_DBM } = {}) {
-  if (!(step > 0)) return new Float32Array(0);
+export function contourSegments(field, { step = DEFAULT_CONTOUR_STEP_DB, minRssi = RAMP_WEAK_DBM, levels = null } = {}) {
+  if (!levels && !(step > 0)) return new Float32Array(0);
   const { width, height, value, coverage } = field;
   const ok = (i) => coverage[i] >= CONTOUR_MIN_COVERAGE && !Number.isNaN(value[i]) && value[i] >= minRssi;
   const out = [];
@@ -203,7 +279,8 @@ export function contourSegments(field, { step = DEFAULT_CONTOUR_STEP_DB, minRssi
       const vbr = value[ibl + 1];
       const lo = Math.min(vtl, vtr, vbl, vbr);
       const hi = Math.max(vtl, vtr, vbl, vbr);
-      for (let level = Math.ceil(lo / step) * step; level < hi; level += step) {
+      const cellLevels = levels ? levels.filter((level) => level > lo && level < hi) : stepLevels(lo, hi, step);
+      for (const level of cellLevels) {
         if (level <= lo) continue; // a level at the very bottom or top of a cell has no line
         const index = (vtl >= level ? 1 : 0) | (vtr >= level ? 2 : 0) | (vbr >= level ? 4 : 0) | (vbl >= level ? 8 : 0);
         let pairs = SEGMENTS[index];

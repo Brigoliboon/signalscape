@@ -11,7 +11,11 @@ from fastapi.testclient import TestClient
 from app.api.dashboard import DASHBOARD_DIR, SECURITY_HEADERS
 
 SCRIPTS = ["dashboard.mjs", "lib.mjs", "mapview.mjs"]
-OUR_FILES = ["index.html", "dashboard.css", *SCRIPTS]
+STYLES = ["tokens.css", "dashboard.css", "icons.css"]
+OUR_FILES = ["index.html", *STYLES, *SCRIPTS]
+# The icons are inline SVG in CSS data: URIs;
+# their XML namespace is a name, not a request.
+SVG_NAMESPACE = "xmlns=%22http://www.w3.org/2000/svg%22"
 
 
 def test_page_is_served_without_login(client: TestClient) -> None:
@@ -19,7 +23,11 @@ def test_page_is_served_without_login(client: TestClient) -> None:
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
     assert '<script type="module" src="dashboard.mjs">' in response.text
-    assert '<link rel="stylesheet" href="dashboard.css">' in response.text
+    for style in STYLES:
+        assert f'<link rel="stylesheet" href="{style}">' in response.text
+    # The tokens load first, the icons last.
+    order = [response.text.index(f'href="{style}"') for style in STYLES]
+    assert order == sorted(order)
     assert 'name="viewport"' in response.text
     for element in (
         "login-form",
@@ -35,6 +43,7 @@ def test_page_is_served_without_login(client: TestClient) -> None:
         "summary-body",
         "legend",
         "toasts",
+        "view-note",
     ):
         assert f'id="{element}"' in response.text
 
@@ -62,7 +71,7 @@ def test_missing_slash_redirects_to_the_page(client: TestClient) -> None:
     assert response.headers["location"].endswith("/api/dashboard/")
 
 
-@pytest.mark.parametrize("path", ["", "dashboard.css", *SCRIPTS])
+@pytest.mark.parametrize("path", ["", *STYLES, *SCRIPTS])
 def test_security_headers(client: TestClient, path: str) -> None:
     response = client.get(f"/api/dashboard/{path}")
     assert response.status_code == 200
@@ -87,9 +96,10 @@ def test_modules_have_a_javascript_content_type(client: TestClient, name: str) -
     )
 
 
-def test_styles_have_the_right_content_type(client: TestClient) -> None:
+@pytest.mark.parametrize("name", STYLES)
+def test_styles_have_the_right_content_type(client: TestClient, name: str) -> None:
     assert (
-        client.get("/api/dashboard/dashboard.css")
+        client.get(f"/api/dashboard/{name}")
         .headers["content-type"]
         .startswith("text/css")
     )
@@ -97,7 +107,7 @@ def test_styles_have_the_right_content_type(client: TestClient) -> None:
 
 def test_page_talks_only_to_its_own_origin() -> None:
     for name in OUR_FILES:
-        text = (DASHBOARD_DIR / name).read_text()
+        text = (DASHBOARD_DIR / name).read_text().replace(SVG_NAMESPACE, "")
         assert not re.search(r"https?://", text), name
 
 
@@ -167,3 +177,23 @@ def test_dashboard_helpers_pass_their_node_tests() -> None:
         timeout=120,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_ui_says_area_and_merge_areas_but_keeps_the_api_names() -> None:
+    html = (DASHBOARD_DIR / "index.html").read_text()
+    assert '<label for="mode-campus">Merge areas</label>' in html
+    assert '<label for="building">Area</label>' in html
+    # Ids and values the script, the hash and old bookmarks rely on are unchanged.
+    assert 'id="mode-campus" name="mode" value="campus"' in html
+    assert 'id="building"' in html
+    script = (DASHBOARD_DIR / "dashboard.mjs").read_text()
+    for old in ("Campus merge", "All buildings", "Unknown building", "campus map"):
+        assert old not in html, old
+        assert old not in script, old
+
+
+def test_merge_areas_reason_is_a_real_element_for_screen_readers() -> None:
+    html = (DASHBOARD_DIR / "index.html").read_text()
+    assert '<p id="view-note" class="muted small-text" hidden></p>' in html
+    stage_bar = html[html.index('id="stage-bar"') : html.index('id="canvas-wrap"')]
+    assert 'id="view-note"' in stage_bar

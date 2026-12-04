@@ -25,7 +25,6 @@ import {
   formatDbm,
   isLowConfidence,
   isUuid,
-  legendEntries,
   legendStartsOpen,
   levelFor,
   ZONE_PIXELS_PER_CELL,
@@ -66,11 +65,14 @@ const MAX_PAGES = 10;
 // Access points are coloured by placement confidence (FR-25), never with the
 // green, amber or red of signal levels: solid blue when confident, a 40% wireframe
 // with a "?" badge when not.
-const AP_COLOR = '#1d4ed8';
-const AP_LOW_OPACITY = 0.4;
-const TRAIL_COLOR = '#7c3aed';
-const START_COLOR = '#16a34a';
-const END_COLOR = '#dc2626';
+const AP_COLOR = '#60A5FA';
+const AP_LOW_OPACITY = 0.55;
+const TRAIL_COLOR = '#C4B5FD';
+const START_COLOR = '#38BDF8';
+const END_COLOR = '#EAF1FB';
+// The strong band of the ramp (teal). Only the 3D legend names it; the 2D map is classes only.
+const STRONG_DBM = -50;
+const STRONG_COLOR = '#2DD4BF';
 // Just above the heatmap, which sits at 0.05.
 const TRAIL_Y = 0.25;
 const TAP_MOVE_PX = 8;
@@ -122,7 +124,7 @@ const state = {
   generation: 0,
   // How the heatmap is drawn. Opacity only changes the material; the minimum signal
   // and the contour lines redraw the picture.
-  heat: { opacity: 0.85, minRssi: RAMP_WEAK_DBM, contours: true },
+  heat: { opacity: 0.9, minRssi: RAMP_WEAK_DBM, contours: true },
   // The dead and weak zone layer (FR-26). On by default, as the v1.0 dead-zone
   // blocks were.
   zones: true,
@@ -137,6 +139,7 @@ let scene = null;
 let camera = null;
 let controls = null;
 let root = null;
+let groundGrid = null;
 let renderQueued = false;
 const raycaster = new THREE.Raycaster();
 
@@ -216,10 +219,10 @@ function ensureRenderer() {
   if (renderer) return;
   renderer = new THREE.WebGLRenderer({ canvas: els.canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setClearColor(0xeef2f7, 1);
+  renderer.setClearColor(0x08090b, 1);
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(50, 1, 0.1, 5000);
-  scene.add(new THREE.AmbientLight(0xffffff, 1.6));
+  scene.add(new THREE.AmbientLight(0xffffff, 1.5));
   const sun = new THREE.DirectionalLight(0xffffff, 1.4);
   sun.position.set(30, 80, 40);
   scene.add(sun);
@@ -255,6 +258,8 @@ function requestRender() {
   requestAnimationFrame(() => {
     renderQueued = false;
     controls.update();
+    camera.updateMatrixWorld();
+    declutterLabels();
     renderer.render(scene, camera);
   });
 }
@@ -272,24 +277,34 @@ function disposeGroup(group) {
   group.clear();
 }
 
-function makeLabel(text, color = '#111827') {
+function makeLabel(text, color = '#EAF1FB') {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('2d');
-  const font = '600 44px system-ui, sans-serif';
+  const font = '600 40px system-ui, sans-serif';
   context.font = font;
-  const width = Math.ceil(context.measureText(text).width) + 32;
+  const width = Math.ceil(context.measureText(text).width) + 56;
   canvas.width = width;
   canvas.height = 72;
   context.font = font;
-  context.fillStyle = 'rgba(255,255,255,0.88)';
-  context.fillRect(0, 0, canvas.width, canvas.height);
+  const r = 20;
+  context.beginPath();
+  context.roundRect(2, 2, width - 4, 68, r);
+  context.fillStyle = 'rgba(15, 17, 20, 0.95)';
+  context.fill();
+  context.lineWidth = 3;
+  context.strokeStyle = '#3a414b';
+  context.stroke();
+  context.beginPath();
+  context.arc(28, 36, 9, 0, Math.PI * 2);
   context.fillStyle = color;
+  context.fill();
+  context.fillStyle = '#ECEFF3';
   context.textBaseline = 'middle';
-  context.fillText(text, 16, 38);
+  context.fillText(text, 46, 38);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: texture, depthTest: false, transparent: true }),
+    new THREE.SpriteMaterial({ map: texture, depthTest: false, transparent: true, fog: false }),
   );
   sprite.userData.aspect = canvas.width / canvas.height;
   sprite.renderOrder = 10;
@@ -348,7 +363,7 @@ function addFootprint(floor) {
   geometry.rotateX(-Math.PI / 2);
   const mesh = new THREE.InstancedMesh(
     geometry,
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ color: 0x161a1f, transparent: true, opacity: 0.94, side: THREE.DoubleSide }),
     cells.length,
   );
   const matrix = new THREE.Matrix4();
@@ -363,6 +378,7 @@ function addFootprint(floor) {
     mesh.setMatrixAt(i, matrix);
   });
   mesh.instanceMatrix.needsUpdate = true;
+  mesh.renderOrder = -1;
   floor.group.add(mesh);
   floor.slab = mesh;
 }
@@ -375,6 +391,7 @@ function buildFloor(floor) {
   floor.slab = null;
   floor.zoneMesh = null;
   floor.apMeshes = [];
+  floor.labels = [];
   floor.trailMeshes = [];
   floor.routerMeshes = null;
   floor.group.position.y = floorElevation(floor.info.floor_level, floor.info.floor_height_m);
@@ -393,6 +410,7 @@ function buildFloor(floor) {
       -extent.south + labelHeight / 2,
     );
     floor.group.add(label);
+    addLabel(floor, label, LABEL_PRIORITY.floor);
 
     if (floor.grid) addHeatmap(floor, floor.grid);
     addAccessPoints(floor, unit);
@@ -427,7 +445,7 @@ function makeHeatTexture(floor) {
   context.putImageData(new ImageData(renderPixels(field, { minRssi }), field.width, field.height), 0, 0);
   if (contours) {
     const lines = contourSegments(field, { step: DEFAULT_CONTOUR_STEP_DB, minRssi });
-    context.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+    context.strokeStyle = 'rgba(8, 9, 11, 0.40)';
     context.lineWidth = Math.max(1.2, field.factor * 0.25);
     context.lineCap = 'round';
     context.beginPath();
@@ -436,6 +454,23 @@ function makeHeatTexture(floor) {
       context.lineTo(lines[i + 2], lines[i + 3]);
     }
     context.stroke();
+  }
+  // The two limits that decide good / weak / dead get their own light line, always on.
+  if (state.thresholds) {
+    const t = state.thresholds;
+    const edges = contourSegments(field, { levels: [t.good_dbm, t.dead_dbm], minRssi: -200 });
+    const w = Math.max(1.6, field.factor * 0.42);
+    for (const [style, width] of [['rgba(8, 9, 11, 0.55)', w + 2], ['rgba(236, 239, 243, 0.95)', w]]) {
+      context.strokeStyle = style;
+      context.lineWidth = width;
+      context.lineCap = 'round';
+      context.beginPath();
+      for (let i = 0; i < edges.length; i += 4) {
+        context.moveTo(edges[i], edges[i + 1]);
+        context.lineTo(edges[i + 2], edges[i + 3]);
+      }
+      context.stroke();
+    }
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.magFilter = THREE.LinearFilter;
@@ -490,11 +525,14 @@ function addHeatmap(floor, grid) {
       transparent: true,
       opacity: state.heat.opacity,
       depthWrite: false,
+      toneMapped: false,
+      fog: false,
       side: THREE.DoubleSide,
     }),
   );
   heat.rotation.x = -Math.PI / 2;
   heat.position.set(layout.centerX, 0.05, layout.centerZ);
+  heat.renderOrder = 1;
   heat.userData.layout = layout;
   floor.group.add(heat);
   floor.heat = heat;
@@ -706,23 +744,39 @@ function addRouters(floor, unit) {
   floor.routerMeshes = meshes;
 }
 
-function addAccessPoints(floor, unit) {
-  for (const ap of state.accessPoints) {
-    if (ap.floor_id !== floor.info.floor_id) continue;
-    if (!isPositionDetermined(ap)) continue;
+// Access points closer than this are drawn as one marker (one router, several BSSIDs).
+const CLUSTER_M = 3;
+
+/** Group access points that sit within CLUSTER_M of each other (same router, several BSSIDs). */
+function clusterAccessPoints(list) {
+  const clusters = [];
+  for (const ap of list) {
     const local = toLocal(ap.lat, ap.lng, state.survey.origin_lat, state.survey.origin_lng);
-    const low = isLowConfidence(ap);
+    const hit = clusters.find((c) => Math.hypot(c.x - local.x, c.y - local.y) <= CLUSTER_M);
+    if (hit) {
+      hit.members.push(ap);
+      hit.x = (hit.x * (hit.members.length - 1) + local.x) / hit.members.length;
+      hit.y = (hit.y * (hit.members.length - 1) + local.y) / hit.members.length;
+    } else {
+      clusters.push({ x: local.x, y: local.y, members: [ap] });
+    }
+  }
+  return clusters;
+}
+
+function addAccessPoints(floor, unit) {
+  const list = state.accessPoints.filter((ap) => ap.floor_id === floor.info.floor_id && isPositionDetermined(ap));
+  for (const cluster of clusterAccessPoints(list)) {
+    const members = cluster.members.slice().sort((a, b) => b.max_rssi_dbm - a.max_rssi_dbm);
+    const ap = members[0];
+    ap.cluster = members;
+    const low = members.every((m) => isLowConfidence(m));
     const marker = new THREE.Group();
     const body = new THREE.Mesh(
       new THREE.OctahedronGeometry(unit * 1.3),
       low
-        ? new THREE.MeshBasicMaterial({
-            color: AP_COLOR,
-            wireframe: true,
-            transparent: true,
-            opacity: AP_LOW_OPACITY,
-          })
-        : new THREE.MeshLambertMaterial({ color: AP_COLOR }),
+        ? new THREE.MeshBasicMaterial({ color: AP_COLOR, wireframe: true, transparent: true, opacity: AP_LOW_OPACITY })
+        : new THREE.MeshLambertMaterial({ color: AP_COLOR, emissive: AP_COLOR, emissiveIntensity: 0.35 }),
     );
     body.position.y = unit * 3;
     const pole = new THREE.Mesh(
@@ -730,22 +784,80 @@ function addAccessPoints(floor, unit) {
       new THREE.MeshBasicMaterial({ color: AP_COLOR, transparent: low, opacity: low ? AP_LOW_OPACITY : 1 }),
     );
     pole.position.y = unit * 1.5;
-    const name = makeLabel(ap.ssid && ap.ssid.length > 0 ? ap.ssid : '(hidden)', AP_COLOR);
-    const nameHeight = unit * 2.6;
+    const first = ap.ssid && ap.ssid.length > 0 ? ap.ssid : '(hidden)';
+    const text = members.length > 1 ? `${first} +${members.length - 1}` : first;
+    const name = makeLabel(low ? `${text} ?` : text, AP_COLOR);
+    const nameHeight = unit * 2.2;
     name.scale.set(nameHeight * name.userData.aspect, nameHeight, 1);
     name.position.y = unit * 5.8;
     marker.add(body, pole, name);
-    if (low) {
-      const badge = makeLabel('?', AP_COLOR);
-      const badgeHeight = unit * 1.6;
-      badge.scale.set(badgeHeight * badge.userData.aspect, badgeHeight, 1);
-      badge.position.set(unit * 1.6, unit * 4.2, 0);
-      marker.add(badge);
-    }
-    marker.position.set(local.x, 0, -local.y);
+    marker.position.set(cluster.x, 0, -cluster.y);
     body.userData.accessPoint = ap;
     floor.group.add(marker);
     floor.apMeshes.push({ marker, body, ap });
+    // Confident, busy and strong access points keep their label first.
+    addLabel(floor, name, (low ? 0 : 100) + members.length * 10 + (ap.max_rssi_dbm + 100) / 10, true);
+  }
+}
+
+// Labels are sprites that always face the camera, so they can sit on top of each
+// other. Before each frame they are placed greedily, highest priority first, and a
+// label that would overlap one already placed is hidden. The walk's Start and End
+// come first, then floor names, then access points (at most MAX_AP_LABELS of them).
+const LABEL_PAD_PX = 8;
+const MAX_AP_LABELS = 8;
+const LABEL_PRIORITY = Object.freeze({ endpoint: 1000, floor: 500 });
+
+function addLabel(floor, sprite, priority, capped = false) {
+  floor.labels.push({ sprite, priority, capped });
+}
+
+/** True when the object and every parent above it is visible. */
+function shownInScene(object) {
+  for (let node = object; node; node = node.parent) if (!node.visible) return false;
+  return true;
+}
+
+function declutterLabels() {
+  const size = renderer.getSize(new THREE.Vector2());
+  const at = new THREE.Vector3();
+  const pxPerUnit = size.y / (2 * Math.tan((camera.fov * Math.PI) / 360));
+  const items = [];
+  for (const floor of state.floors) {
+    for (const label of floor.labels || []) {
+      if (!label.sprite.parent || !shownInScene(label.sprite.parent)) continue;
+      label.sprite.getWorldPosition(at);
+      const scale = pxPerUnit / Math.max(at.distanceTo(camera.position), 1e-6);
+      const w = label.sprite.scale.x * scale;
+      const h = label.sprite.scale.y * scale;
+      at.project(camera);
+      items.push({
+        label,
+        x: (at.x * 0.5 + 0.5) * size.x,
+        y: (-at.y * 0.5 + 0.5) * size.y,
+        w,
+        h,
+        behind: at.z > 1,
+      });
+    }
+  }
+  items.sort((a, b) => b.label.priority - a.label.priority);
+  const placed = [];
+  let apShown = 0;
+  for (const item of items) {
+    const box = {
+      x0: item.x - item.w / 2 - LABEL_PAD_PX,
+      x1: item.x + item.w / 2 + LABEL_PAD_PX,
+      y0: item.y - item.h / 2 - LABEL_PAD_PX,
+      y1: item.y + item.h / 2 + LABEL_PAD_PX,
+    };
+    const clash = placed.some((o) => box.x0 < o.x1 && box.x1 > o.x0 && box.y0 < o.y1 && box.y1 > o.y0);
+    const show = !item.behind && !clash && (!item.label.capped || apShown < MAX_AP_LABELS);
+    item.label.sprite.visible = show;
+    if (show) {
+      placed.push(box);
+      if (item.label.capped) apShown += 1;
+    }
   }
 }
 
@@ -769,6 +881,7 @@ function addEndMarker(floor, point, text, color, shape, unit) {
   name.scale.set(nameHeight * name.userData.aspect, nameHeight, 1);
   name.position.y = unit * 6;
   marker.add(body, pole, name);
+  addLabel(floor, name, LABEL_PRIORITY.endpoint);
   marker.position.set(point.x, TRAIL_Y, point.z);
   floor.group.add(marker);
   floor.trailMeshes.push(marker);
@@ -863,11 +976,24 @@ function frameScene() {
   const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 5);
   const vfov = (camera.fov * Math.PI) / 180;
   const hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
-  const distance = (radius / Math.tan(Math.min(vfov, hfov) / 2)) * 1.15;
+  const distance = (radius / Math.tan(Math.min(vfov, hfov) / 2)) * 1.2;
   const direction = new THREE.Vector3(0.7, 0.8, 1.1).normalize();
   camera.position.copy(center).addScaledVector(direction, distance);
   camera.far = distance * 10;
+  scene.fog = new THREE.Fog(0x08090b, distance * 1.4, distance * 3.6);
   camera.updateProjectionMatrix();
+  // A faint ground grid under the floors, sized to the scene, for a sense of scale.
+  if (groundGrid) {
+    scene.remove(groundGrid);
+    groundGrid.geometry.dispose();
+    groundGrid.material.dispose();
+  }
+  const gridSize = Math.ceil((radius * 5) / 10) * 10;
+  groundGrid = new THREE.GridHelper(gridSize, gridSize / 5, 0x2a3038, 0x15181d);
+  groundGrid.position.set(center.x, -0.4, center.z);
+  groundGrid.material.transparent = true;
+  groundGrid.material.opacity = 0.7;
+  scene.add(groundGrid);
   controls.target.copy(center);
   controls.minDistance = radius * 0.3;
   controls.maxDistance = distance * 3;
@@ -942,7 +1068,8 @@ function pick(event) {
     } else {
       showInfo(
         `Estimated access point: ${name} · ${ap.bssid} · ${apConfidenceText(ap)} · ` +
-          `strongest reading ${formatDbm(ap.max_rssi_dbm)}`,
+          `strongest reading ${formatDbm(ap.max_rssi_dbm)}` +
+          (ap.cluster && ap.cluster.length > 1 ? ` · also: ${ap.cluster.slice(1).map((m) => m.ssid || '(hidden)').join(', ')}` : ''),
       );
     }
   } else {
@@ -1029,17 +1156,37 @@ function buildLegend() {
     renderLegendRows(routerLegendRows());
     return;
   }
-  // The map is a continuous ramp; the thresholds stay as text. With the zone layer
-  // on, its weak and dead shading get swatches with their ranges (FR-26).
-  const rows = legendEntries(state.thresholds).map((entry) => ({ text: entry.text, color: null }));
-  if (state.zones) {
-    for (const entry of zoneLegendEntries(state.thresholds)) {
-      rows.push({ text: entry.text, color: null, zone: entry.level });
-    }
+  // One scale: a continuous bar for reading values, four steps for reading classes.
+  const t = state.thresholds;
+  const steps = [
+    { name: 'Dead', range: `< ${t.dead_dbm}`, color: LEVEL_COLORS.dead, hatch: true },
+    { name: 'Weak', range: `${t.dead_dbm} to ${t.good_dbm}`, color: LEVEL_COLORS.fair },
+    { name: 'Good', range: `${t.good_dbm} to ${STRONG_DBM}`, color: LEVEL_COLORS.good },
+    { name: 'Strong', range: `\u2265 ${STRONG_DBM}`, color: STRONG_COLOR },
+  ];
+  const holder = document.getElementById('step-legend');
+  holder.replaceChildren();
+  for (const step of steps) {
+    const li = document.createElement('li');
+    const swatch = document.createElement('span');
+    swatch.className = `step-swatch${step.hatch ? ' hatch' : ''}`;
+    swatch.style.setProperty('--c', step.color);
+    swatch.setAttribute('aria-hidden', 'true');
+    const name = document.createElement('strong');
+    name.textContent = step.name;
+    const range = document.createElement('span');
+    range.className = 'range';
+    range.textContent = `${step.range} dBm`;
+    li.append(swatch, name, range);
+    holder.append(li);
   }
-  rows.push({ text: `Lines: every ${DEFAULT_CONTOUR_STEP_DB} dBm`, color: null });
-  rows.push({ text: CONFIDENCE_NOTE, color: fadedColor(LEVEL_COLORS.fair) });
-  rows.push({ text: 'Estimated access point', color: AP_COLOR, ap: 'solid' });
+  const rows = [];
+  rows.push({
+    text: `White lines: ${t.good_dbm} and ${t.dead_dbm} dBm limits. Faint lines every ${DEFAULT_CONTOUR_STEP_DB} dBm. Hatched = dead.`,
+    color: null,
+  });
+  rows.push({ text: CONFIDENCE_NOTE, color: fadedColor(LEVEL_COLORS.good) });
+  rows.push({ text: 'Estimated access point (+n = more networks)', color: AP_COLOR, ap: 'solid' });
   rows.push({ text: 'Access point, low confidence (?)', color: null, ap: 'low' });
   if (state.trail && state.trail.start) {
     rows.push({ text: 'Walked path', color: TRAIL_COLOR });

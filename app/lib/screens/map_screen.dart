@@ -1015,7 +1015,7 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  /// The colour ramp as a gradient bar, strong on the left, with dBm ticks,
+  /// The colour ramp as a gradient bar, weak on the left, with dBm ticks,
   /// then the surveyor's thresholds as text. Collapsed it is a chip with a
   /// small bar; a phone starts collapsed so it does not cover the map.
   Widget _legend(Thresholds? t) {
@@ -1163,12 +1163,10 @@ class _MapScreenState extends State<MapScreen> {
                       Container(
                         width: 12,
                         height: 12,
-                        color: Color.fromARGB(
-                          255,
-                          rampStops[3].r,
-                          rampStops[3].g,
-                          rampStops[3].b,
-                        ).withValues(alpha: confidenceAlpha(0, full: 0.75)),
+                        // The good green, faded as a cell with few readings.
+                        color: AppColors.good.withValues(
+                          alpha: confidenceAlpha(0, full: 0.75),
+                        ),
                       ),
                       const SizedBox(width: 8),
                       const Text(

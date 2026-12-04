@@ -5,10 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#060A12">
+  <meta name="theme-color" content="#08090B">
   <title>SignalScape</title>
   <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="icons.css">
 </head>
 <body data-state="boot">
   <a class="skip-link" href="#stage">Skip to the map</a>
@@ -19,7 +21,7 @@
     <div class="auth-card">
       <div class="brand brand-large"><span class="mark" aria-hidden="true"></span><span>SignalScape</span></div>
       <h1 id="sign-in-title">Sign in</h1>
-      <p class="muted">Open campus Wi-Fi coverage maps and reports with your SignalScape account.</p>
+      <p class="muted">Open Wi-Fi coverage maps and reports for your sites with your SignalScape account.</p>
       <form id="login-form" novalidate>
         <div class="field">
           <label for="email">Email</label>
@@ -57,7 +59,7 @@
           <input type="radio" id="mode-survey" name="mode" value="survey" checked>
           <label for="mode-survey">One survey</label>
           <input type="radio" id="mode-campus" name="mode" value="campus">
-          <label for="mode-campus">Campus merge</label>
+          <label for="mode-campus">Merge areas</label>
         </div>
       </div>
 
@@ -67,7 +69,7 @@
           <select id="site"></select>
         </div>
         <div class="field" id="building-field">
-          <label for="building">Building</label>
+          <label for="building">Area</label>
           <select id="building"></select>
         </div>
       </div>
@@ -119,6 +121,7 @@
           <label for="network">Network</label>
           <select id="network"></select>
         </div>
+        <p id="view-note" class="muted small-text" hidden></p>
         <div class="zoom" role="group" aria-label="Zoom">
           <button id="zoom-out" class="btn ghost icon" type="button" aria-label="Zoom out">&minus;</button>
           <button id="zoom-in" class="btn ghost icon" type="button" aria-label="Zoom in">+</button>
@@ -195,13 +198,13 @@
   <dialog id="site-dialog" aria-labelledby="site-title">
     <form id="site-form" method="dialog" novalidate>
       <h2 id="site-title">New site</h2>
-      <p class="muted">A site groups buildings so their surveys can be merged into one campus map.</p>
+      <p class="muted">A site groups areas so their surveys can be merged into one map.</p>
       <div class="field">
         <label for="site-name">Name</label>
         <input id="site-name" maxlength="200" required autocomplete="off" aria-describedby="site-error">
       </div>
       <fieldset class="field">
-        <legend>Buildings</legend>
+        <legend>Areas</legend>
         <div id="site-buildings" class="choice-list compact"></div>
       </fieldset>
       <p id="site-error" class="form-error" role="alert" hidden></p>
