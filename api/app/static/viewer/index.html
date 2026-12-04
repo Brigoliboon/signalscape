@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#08090B">
   <title>SignalScape: 3D coverage</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="viewer.css">
@@ -12,7 +13,7 @@
   <canvas id="scene" aria-label="3D Wi-Fi coverage, floors stacked. Drag to rotate, pinch to zoom, two fingers to move." role="img"></canvas>
 
   <header class="toolbar">
-    <h1>Wi-Fi coverage</h1>
+    <h1><span class="mark" aria-hidden="true"></span>Wi-Fi coverage</h1>
     <div class="toolbar-actions">
       <button id="legend-toggle" class="chip" type="button" aria-expanded="false" aria-controls="legend-panel">
         <canvas id="ramp-mini" width="48" height="12" aria-hidden="true"></canvas>
@@ -24,9 +25,10 @@
 
   <section id="legend-panel" class="legend" aria-label="Legend" hidden>
     <div class="ramp">
-      <canvas id="ramp-bar" width="240" height="14" role="img" aria-label="Signal colour scale from -30 dBm (strong, red) to -100 dBm (weak, dark blue)"></canvas>
+      <canvas id="ramp-bar" width="240" height="14" role="img" aria-label="Signal colour scale from -100 dBm (weak, deep rose) through amber and green to -30 dBm (strong, aqua)"></canvas>
       <div id="ramp-ticks" aria-hidden="true"></div>
-      <div class="ramp-ends"><span>Strong</span><span>Weak</span></div>
+      <div class="ramp-ends"><span>Weak</span><span>Strong</span></div>
+      <ol id="step-legend" class="steps" aria-label="Signal classes"></ol>
     </div>
     <ul id="legend-list"></ul>
   </section>

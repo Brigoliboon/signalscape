@@ -30,29 +30,39 @@ function field(width, height, value, coverage = null, confidence = null) {
   };
 }
 
-test('the ramp is red at -30, green at -67, dark blue at -100 and clamps outside', () => {
-  assert.deepEqual(rampColor(-30), hexToRgb('#e3211c'));
-  assert.deepEqual(rampColor(-67), hexToRgb('#38b54a'));
-  assert.deepEqual(rampColor(-100), hexToRgb('#1b2166'));
+test('the unified ramp runs pale aqua at -30 to deep rose at -100 and clamps outside', () => {
+  assert.deepEqual(rampColor(-30), hexToRgb('#A5F3FC'));
+  // The key stops of the unified ramp sit on the 1 dBm table.
+  assert.deepEqual(rampColor(-46), hexToRgb('#2DD4BF')); // teal
+  assert.deepEqual(rampColor(-58), hexToRgb('#22C55E')); // the phone's good green
+  assert.deepEqual(rampColor(-76), hexToRgb('#FBBF24')); // the phone's weak amber
+  assert.deepEqual(rampColor(-88), hexToRgb('#FB7185')); // the phone's dead rose
+  assert.deepEqual(rampColor(-100), hexToRgb('#BE123C'));
   assert.deepEqual(rampColor(-10), rampColor(-30));
   assert.deepEqual(rampColor(-120), rampColor(-100));
   for (const stop of RAMP_STOPS) assert.deepEqual(rampColor(stop.dbm), hexToRgb(stop.color));
 });
 
-test('the ramp blends linearly between stops', () => {
-  // Halfway between orange (-45) and yellow (-57) is -51.
-  const [r, g, b] = rampColor(-51);
-  const orange = hexToRgb('#f7861e');
-  const yellow = hexToRgb('#fbe51a');
-  assert.deepEqual([r, g, b], orange.map((c, k) => Math.round((c + yellow[k]) / 2)));
+test('the ramp is a 1 dBm table and blends linearly between its rows', () => {
+  assert.equal(RAMP_STOPS.length, 71);
+  RAMP_STOPS.forEach((stop, i) => assert.equal(stop.dbm, -30 - i));
+  // Halfway between the rows at -50 and -51 is -50.5.
+  const a = hexToRgb(RAMP_STOPS[20].color);
+  const b = hexToRgb(RAMP_STOPS[21].color);
+  assert.equal(RAMP_STOPS[20].dbm, -50);
+  assert.deepEqual(rampColor(-50.5), a.map((c, k) => Math.round(c + (b[k] - c) * 0.5)));
 });
 
-test('the ramp stops run strong to weak, and the legend ticks sit on the bar', () => {
+test('the ramp stops run strong to weak, the legend bar runs weak (left) to strong', () => {
   const dbm = RAMP_STOPS.map((s) => s.dbm);
   assert.deepEqual([...dbm].sort((a, b) => b - a), dbm);
-  assert.equal(rampFraction(-30), 0);
-  assert.equal(rampFraction(-100), 1);
+  assert.equal(rampFraction(-100), 0);
+  assert.equal(rampFraction(-30), 1);
   assert.equal(rampFraction(-65), 0.5);
+  assert.equal(rampFraction(-120), 0);
+  assert.equal(rampFraction(-10), 1);
+  // The ticks include the default good and dead limits, weak first.
+  assert.deepEqual([...LEGEND_TICKS], [-100, -90, -80, -67, -50, -30]);
   assert.ok(LEGEND_TICKS.every((t) => t <= -30 && t >= -100));
 });
 
@@ -136,7 +146,7 @@ test('renderPixels: ramp colour, soft edge, confidence fade, min-RSSI cutoff, op
   // Pixels: strong+solid, weak+solid, strong at the soft edge, strong but low confidence, nothing.
   const f = field(5, 1, [-30, -95, -35, -35, Number.NaN], [1, 1, 0.5, 1, 0], [1, 1, 1, 0, 1]);
   const px = renderPixels(f);
-  assert.deepEqual([...px.slice(0, 4)], [...hexToRgb('#e3211c'), 255]);
+  assert.deepEqual([...px.slice(0, 4)], [...hexToRgb('#A5F3FC'), 255]);
   assert.equal(px[4 * 1 + 3], 255);
   assert.deepEqual([...px.slice(4, 7)], rampColor(-95));
   assert.equal(px[2 * 4 + 3], 128, 'half coverage is half opaque');
@@ -170,6 +180,33 @@ test('marching squares finds one straight line per level on a known ramp', () =>
   assert.equal(contourSegments(f, { step: 10 }).length / 4, 1);
   // A bad step makes no lines.
   assert.equal(contourSegments(f, { step: 0 }).length, 0);
+});
+
+test('contours at fixed levels draw only those levels (the good and dead limits)', () => {
+  // -90 on the left, -60 on the right: -67 and -80 both cross, at 23/30 and 10/30.
+  const f = field(2, 2, [-90, -60, -90, -60]);
+  const only67 = contourSegments(f, { levels: [-67] });
+  assert.equal(only67.length / 4, 1);
+  assert.ok(Math.abs(only67[0] - (0.5 + 23 / 30)) < 1e-5);
+  assert.ok(Math.abs(only67[0] - only67[2]) < 1e-6, 'vertical');
+  const both = contourSegments(f, { levels: [-67, -80] });
+  assert.equal(both.length / 4, 2);
+  const xs = [both[0], both[4]].map((x) => Math.round((x - 0.5) * 1000) / 1000).sort();
+  assert.deepEqual(xs, [Math.round((10 / 30) * 1000) / 1000, Math.round((23 / 30) * 1000) / 1000]);
+  // A level outside the field, or no levels at all, draws nothing; step is ignored.
+  assert.equal(contourSegments(f, { levels: [-40] }).length, 0);
+  assert.equal(contourSegments(f, { levels: [], step: 5 }).length, 0);
+  assert.equal(contourSegments(f, { levels: [-67], step: 0 }).length / 4, 1);
+  // The minimum still applies to fixed levels.
+  assert.equal(contourSegments(f, { levels: [-67], minRssi: -70 }).length, 0);
+});
+
+test('without levels the step path is unchanged', () => {
+  const f = field(2, 2, [-90, -60, -90, -60]);
+  // Every 5 dB between -90 and -60, exclusive: -85 ... -65 = 5 lines.
+  assert.equal(contourSegments(f, { step: 5 }).length / 4, 5);
+  assert.deepEqual(contourSegments(f, { step: 5, levels: null }), contourSegments(f, { step: 5 }));
+  assert.deepEqual(contourSegments(f), contourSegments(f, { step: 5 }));
 });
 
 test('marching squares circles a peak and leaves flat areas alone', () => {

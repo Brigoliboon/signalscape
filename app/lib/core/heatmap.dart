@@ -12,7 +12,7 @@ import 'png.dart';
 // The API sends a plain grid (1 m cells, null = no data, confidence 0..1). The
 // picture is made in three steps:
 //   1. [upsampleGrid]: bilinear upsampling that never mixes in empty cells.
-//   2. [renderHeatRgba]: dBm -> rainbow ramp, soft edge, confidence fade.
+//   2. [renderHeatRgba]: dBm -> the unified ramp, soft edge, confidence fade.
 //   3. [contourSegments]: marching squares, a thin line every few dB.
 
 /// One stop of the colour ramp.
@@ -24,24 +24,92 @@ class RampStop {
   final int b;
 }
 
-/// The colour ramp, strong to weak, like Acrylic Wi-Fi Heatmaps. Colours are
-/// interpolated linearly in RGB between the stops and clamped outside them.
-/// -67 dBm (green) is also the default "good" threshold.
+/// The unified ramp, strong to weak: pale aqua at -30 dBm, teal, green, olive,
+/// amber, rose and deep rose at -100 dBm. The stops were interpolated in OKLab
+/// and are kept here as a 1 dBm table, the same rows as RAMP_STOPS in
+/// api/app/static/viewer/heat.mjs, so linear RGB between rows stays within
+/// ΔE 1 of the curve. Values are clamped outside the table. The level colours
+/// (good green, weak amber, dead rose) sit on this ramp.
 const List<RampStop> rampStops = [
-  RampStop(-30, 0xe3, 0x21, 0x1c), // red: very strong
-  RampStop(-45, 0xf7, 0x86, 0x1e), // orange
-  RampStop(-57, 0xfb, 0xe5, 0x1a), // yellow
-  RampStop(-67, 0x38, 0xb5, 0x4a), // green
-  RampStop(-78, 0x18, 0xc8, 0xdc), // cyan
-  RampStop(-90, 0x2b, 0x5f, 0xd9), // blue
-  RampStop(-100, 0x1b, 0x21, 0x66), // dark blue: nothing usable
+  RampStop(-30, 0xa5, 0xf3, 0xfc), // pale aqua: very strong
+  RampStop(-31, 0x9f, 0xf1, 0xf8),
+  RampStop(-32, 0x9a, 0xef, 0xf4),
+  RampStop(-33, 0x94, 0xed, 0xf0),
+  RampStop(-34, 0x8e, 0xeb, 0xed),
+  RampStop(-35, 0x88, 0xe9, 0xe9),
+  RampStop(-36, 0x81, 0xe8, 0xe5),
+  RampStop(-37, 0x7b, 0xe6, 0xe1),
+  RampStop(-38, 0x74, 0xe4, 0xdd),
+  RampStop(-39, 0x6e, 0xe2, 0xd9),
+  RampStop(-40, 0x66, 0xe0, 0xd6),
+  RampStop(-41, 0x5f, 0xde, 0xd2),
+  RampStop(-42, 0x57, 0xdc, 0xce),
+  RampStop(-43, 0x4e, 0xda, 0xca),
+  RampStop(-44, 0x45, 0xd8, 0xc6),
+  RampStop(-45, 0x3a, 0xd6, 0xc3),
+  RampStop(-46, 0x2d, 0xd4, 0xbf), // teal
+  RampStop(-47, 0x2b, 0xd3, 0xb8),
+  RampStop(-48, 0x2a, 0xd2, 0xb0),
+  RampStop(-49, 0x29, 0xd1, 0xa9),
+  RampStop(-50, 0x27, 0xcf, 0xa1),
+  RampStop(-51, 0x26, 0xce, 0x99),
+  RampStop(-52, 0x25, 0xcd, 0x92),
+  RampStop(-53, 0x24, 0xcc, 0x8a),
+  RampStop(-54, 0x24, 0xca, 0x81),
+  RampStop(-55, 0x23, 0xc9, 0x79),
+  RampStop(-56, 0x22, 0xc8, 0x70),
+  RampStop(-57, 0x22, 0xc6, 0x67),
+  RampStop(-58, 0x22, 0xc5, 0x5e), // green (the good colour)
+  RampStop(-59, 0x3a, 0xc3, 0x5a),
+  RampStop(-60, 0x49, 0xc1, 0x56),
+  RampStop(-61, 0x56, 0xbf, 0x52),
+  RampStop(-62, 0x61, 0xbd, 0x4e),
+  RampStop(-63, 0x6a, 0xbb, 0x49),
+  RampStop(-64, 0x73, 0xb9, 0x45),
+  RampStop(-65, 0x7b, 0xb7, 0x40),
+  RampStop(-66, 0x82, 0xb4, 0x3b),
+  RampStop(-67, 0x89, 0xb2, 0x35),
+  RampStop(-68, 0x8f, 0xb0, 0x2f), // olive
+  RampStop(-69, 0x9e, 0xb2, 0x2e),
+  RampStop(-70, 0xac, 0xb4, 0x2d),
+  RampStop(-71, 0xb9, 0xb6, 0x2c),
+  RampStop(-72, 0xc7, 0xb8, 0x2b),
+  RampStop(-73, 0xd4, 0xba, 0x2a),
+  RampStop(-74, 0xe1, 0xbc, 0x28),
+  RampStop(-75, 0xee, 0xbe, 0x26),
+  RampStop(-76, 0xfb, 0xbf, 0x24), // amber (the weak colour)
+  RampStop(-77, 0xfb, 0xb9, 0x36),
+  RampStop(-78, 0xfc, 0xb3, 0x44),
+  RampStop(-79, 0xfc, 0xad, 0x4e),
+  RampStop(-80, 0xfc, 0xa7, 0x57),
+  RampStop(-81, 0xfc, 0xa1, 0x5f),
+  RampStop(-82, 0xfc, 0x9b, 0x66),
+  RampStop(-83, 0xfc, 0x94, 0x6c),
+  RampStop(-84, 0xfc, 0x8d, 0x72),
+  RampStop(-85, 0xfc, 0x87, 0x77),
+  RampStop(-86, 0xfc, 0x80, 0x7c),
+  RampStop(-87, 0xfb, 0x79, 0x81),
+  RampStop(-88, 0xfb, 0x71, 0x85), // rose (the dead colour)
+  RampStop(-89, 0xf6, 0x6b, 0x7f),
+  RampStop(-90, 0xf1, 0x64, 0x79),
+  RampStop(-91, 0xec, 0x5d, 0x72),
+  RampStop(-92, 0xe7, 0x57, 0x6c),
+  RampStop(-93, 0xe2, 0x50, 0x66),
+  RampStop(-94, 0xdd, 0x49, 0x60),
+  RampStop(-95, 0xd8, 0x42, 0x5a),
+  RampStop(-96, 0xd3, 0x3a, 0x54),
+  RampStop(-97, 0xcd, 0x32, 0x4e),
+  RampStop(-98, 0xc8, 0x29, 0x48),
+  RampStop(-99, 0xc3, 0x1f, 0x42),
+  RampStop(-100, 0xbe, 0x12, 0x3c), // deep rose: nothing usable
 ];
 
 const int rampStrongDbm = -30;
 const int rampWeakDbm = -100;
 
-/// Ticks on the legend bar.
-const List<int> legendTicks = [-30, -45, -60, -75, -90, -100];
+/// Ticks on the legend bar, weak on the left. -80 and -67 are the default
+/// dead and good limits.
+const List<int> legendTicks = [-100, -90, -80, -67, -50, -30];
 
 const int defaultContourStepDb = 5;
 const int defaultUpsample = 6;
@@ -71,9 +139,10 @@ List<int> rampColor(double dbm) {
   return [last.r, last.g, last.b];
 }
 
-/// Position of a dBm value along the legend bar: 0 = strongest end, 1 = weakest.
+/// Position of a dBm value along the legend bar: 0 = weakest end (left),
+/// 1 = strongest.
 double rampFraction(double dbm) =>
-    ((rampStrongDbm - dbm) / (rampStrongDbm - rampWeakDbm)).clamp(0.0, 1.0);
+    ((dbm - rampWeakDbm) / (rampStrongDbm - rampWeakDbm)).clamp(0.0, 1.0);
 
 double smoothstep(double x) {
   final t = x.clamp(0.0, 1.0);

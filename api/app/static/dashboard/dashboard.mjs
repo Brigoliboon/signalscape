@@ -8,6 +8,9 @@
 import {
   DEFAULT_THRESHOLDS,
   LEVELS,
+  emptyListCopy,
+  emptyMapCopy,
+  explainError,
   aggregateFloors,
   buildHash,
   buildingsForSite,
@@ -27,8 +30,10 @@ import {
   parseInline,
   parseMarkdown,
   sceneFromFeatures,
+  surveyMeta,
   surveysForScope,
   toLocal,
+  viewForMode,
 } from './lib.mjs';
 
 const TOKEN_KEY = 'signalscape.dashboard.token';
@@ -241,6 +246,9 @@ async function start() {
   }
   $('identity').textContent = state.me.name;
   $('role').textContent = state.me.role;
+  // The role drives the badge icon (icons.css) and role-specific styles.
+  $('role').dataset.role = state.me.role;
+  document.body.dataset.role = state.me.role;
   $('new-site').hidden = state.me.role !== 'admin';
   showScreen('app');
   document.title = 'SignalScape';
@@ -287,9 +295,10 @@ function applyHash(initial) {
   state.mode = wanted.mode || 'survey';
   state.siteId = siteById(wanted.site) ? wanted.site : '';
   state.buildingId = buildingById(wanted.building) ? wanted.building : '';
-  state.view = wanted.view || 'coverage';
+  state.view = viewForMode(state.mode, wanted.view);
   const survey = surveyById(wanted.survey);
   state.surveyId = survey ? survey.id : '';
+  const missing = Boolean(initial && wanted.survey && !survey);
   if (survey && !state.buildingId) state.buildingId = '';
   $('mode-campus').checked = state.mode === 'campus';
   $('mode-survey').checked = state.mode === 'survey';
@@ -302,6 +311,11 @@ function applyHash(initial) {
       // A sensible start: the newest survey that is ready to look at.
       const first = surveysForScope(state.surveys, scopeOf()).find(isProcessed);
       if (first) state.surveyId = first.id;
+      if (first && missing) {
+        // The same words whether the survey does not exist or is not shared, so
+        // a link never tells anyone what is in the database.
+        toast('That survey isn’t available to you. Showing the newest one instead.');
+      }
     }
     renderScope();
     if (state.surveyId) loadSurvey();
@@ -354,7 +368,7 @@ function renderScope() {
   fillSelect(
     $('building'),
     buildings.map((building) => [building.id, building.name]),
-    'All buildings',
+    'All areas',
     state.buildingId,
   );
   if (state.buildingId && !buildings.some((item) => item.id === state.buildingId)) {
@@ -377,10 +391,10 @@ function surveyChoice({ type, name, survey, checked, onChange }) {
     el(
       'span',
       {},
-      el('span', { class: 'choice-title', text: building?.name || 'Unknown building' }),
+      el('span', { class: 'choice-title', text: building?.name || 'Unknown area' }),
       el('span', {
         class: 'choice-meta',
-        text: `${formatDateTime(survey.started_at)} · ${survey.surveyor_name}`,
+        text: surveyMeta(state.me?.role, formatDateTime(survey.started_at), survey.surveyor_name),
       }),
     ),
     ready ? null : el('span', { class: 'tag', text: 'Not processed' }),
@@ -400,9 +414,7 @@ function renderSurveyList() {
     list.append(
       el('p', {
         class: 'empty-note',
-        text: state.surveys.length
-          ? 'No surveys here. Try another site or building.'
-          : 'No surveys yet. Walk one with the phone app and process it.',
+        text: emptyListCopy(state.me?.role, state.surveys.length > 0),
       }),
     );
     return;
@@ -429,7 +441,7 @@ function renderMergeList() {
       el('p', {
         class: 'empty-note',
         text: state.me?.role === 'admin'
-          ? 'Create a site first. A site groups buildings so their surveys can be merged.'
+          ? 'Create a site first. A site groups areas so their surveys can be merged.'
           : 'No site is set up yet. An admin needs to create one.',
       }),
     );
@@ -437,7 +449,7 @@ function renderMergeList() {
   }
   const items = surveysForScope(state.surveys, { site });
   if (!items.length) {
-    list.append(el('p', { class: 'empty-note', text: 'No surveys in this site’s buildings yet.' }));
+    list.append(el('p', { class: 'empty-note', text: 'No surveys in this site’s areas yet.' }));
     return;
   }
   for (const survey of items) {
@@ -507,7 +519,7 @@ function showEmpty() {
       site ? `Merge surveys for ${site.name}` : 'No site to merge yet',
       site
         ? 'Tick the surveys you want, then choose Merge. Their readings are combined into one coverage map.'
-        : 'A site groups buildings so their surveys can be merged into one campus map.',
+        : 'A site groups areas so their surveys can be merged into one map.',
     );
   } else {
     const any = state.surveys.some(isProcessed);
@@ -516,14 +528,14 @@ function showEmpty() {
       any ? 'Choose a survey' : 'Nothing to show yet',
       any
         ? 'Pick one on the left to see its coverage, routers and a written report.'
-        : 'Surveys appear here once they are processed in the phone app.',
+        : emptyMapCopy(state.me?.role),
     );
   }
 }
 
 function clearStage() {
   map.clear();
-  $('title').textContent = state.mode === 'campus' ? 'Campus merge' : 'Choose a survey';
+  $('title').textContent = state.mode === 'campus' ? 'Merge areas' : 'Choose a survey';
   $('subtitle').textContent = '';
   $('floors').replaceChildren();
   $('legend').hidden = true;
@@ -643,9 +655,7 @@ async function loadCampus() {
 }
 
 function explain(error) {
-  if (error instanceof ApiError && error.status === 403) return 'You do not have access to this. Ask an admin.';
-  if (error instanceof ApiError && error.status === 404) return 'It was not found. It may have been deleted.';
-  if (error instanceof ApiError && error.status === 409) return error.message;
+  if (error instanceof ApiError) return explainError(error.status, error.message);
   return error.message || 'Something went wrong.';
 }
 
@@ -681,7 +691,7 @@ function renderCrumbs(data) {
     if (survey) parts.push(formatDate(survey.started_at));
   } else if (data?.kind === 'campus') {
     if (!parts.length) parts.push(data.title);
-    parts.push('Campus merge');
+    parts.push('Merge areas');
   }
   parts.forEach((part, index) => {
     const item = el('li', { text: part });
@@ -891,6 +901,10 @@ function setViewAvailability() {
     if (reason) tab.title = reason;
     else tab.removeAttribute('title');
   }
+  // The same reason in the page, so it is seen and read out, not only hovered.
+  const note = $('view-note');
+  note.hidden = !(campus && !none);
+  note.textContent = note.hidden ? '' : 'Routers and 3D open for one survey at a time';
   $('merge').hidden = !campus;
 }
 
@@ -1374,7 +1388,7 @@ function openSiteDialog() {
   const list = $('site-buildings');
   list.replaceChildren();
   if (!state.buildings.length) {
-    list.append(el('p', { class: 'empty-note', text: 'There are no buildings yet. Add one in the phone app first.' }));
+    list.append(el('p', { class: 'empty-note', text: 'There are no areas yet. Add one in the phone app first.' }));
   }
   for (const building of state.buildings) {
     const input = el('input', { attrs: { type: 'checkbox', name: 'site-building', value: building.id } });

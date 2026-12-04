@@ -15,6 +15,23 @@ export const LEVELS = Object.freeze({
   dead: { label: 'Dead', color: '#FB7185' },
 });
 
+// Every other colour the 2D map draws, in one place (Graphite). Cells are
+// drawn at cellAlpha over the dark ground; dead cells get the hatch. Router
+// pins get a dark halo under the fill so a pin holds 3:1 on every cell colour.
+export const MAP_PALETTE = Object.freeze({
+  cellAlpha: 0.9,
+  hatch: 'rgba(8, 9, 11, 0.7)',
+  guide: 'rgba(160, 169, 182, 0.20)',
+  linkOutline: 'rgba(8, 9, 11, 0.85)',
+  linkCovered: '#60A5FA',
+  linkNoData: '#A0A9B6',
+  pin: '#4A90FF',
+  pinLow: '#0F1114',
+  pinRing: '#ECEFF3',
+  pinHalo: '#08090B',
+  pinHaloWidth: 6,
+});
+
 const MINUS = '−';
 
 // --- geometry --------------------------------------------------------------
@@ -327,6 +344,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const VIEWS = ['coverage', 'routers', '3d'];
 export const MODES = ['survey', 'campus'];
 
+// Routers and 3D open for one survey at a time, so a link to them in Merge
+// areas (mode=campus) opens Coverage instead.
+export function viewForMode(mode, view) {
+  if (!VIEWS.includes(view)) return 'coverage';
+  return mode === 'campus' ? 'coverage' : view;
+}
+
 export function parseHash(hash) {
   const params = new URLSearchParams(String(hash || '').replace(/^#/, ''));
   const out = {};
@@ -442,4 +466,45 @@ export function parseMarkdown(source) {
     blocks.push({ type: 'paragraph', text: paragraph.join(' ') });
   }
   return blocks;
+}
+
+// --- copy that depends on who is signed in ---------------------------------
+
+/** The note in an empty survey list. `anySurveys` is false when the user has none at all. */
+export function emptyListCopy(role, anySurveys) {
+  if (anySurveys) return 'No surveys here. Try another site or area.';
+  return role === 'viewer'
+    ? 'Nothing has been shared with you yet. Ask a surveyor to share a survey.'
+    : 'No surveys yet. Walk one with the phone app and process it.';
+}
+
+/** The text on the empty map when there is nothing processed to show. */
+export function emptyMapCopy(role) {
+  return role === 'viewer'
+    ? 'Shared surveys appear here. Nothing has been shared with you yet.'
+    : 'Surveys appear here once they are processed in the phone app.';
+}
+
+/** The second line of a survey row: a surveyor's own list leaves out their name. */
+export function surveyMeta(role, when, surveyorName) {
+  return role === 'surveyor' || !surveyorName ? when : `${when} · ${surveyorName}`;
+}
+
+// --- errors ----------------------------------------------------------------
+
+export const SERVER_ERROR_COPY =
+  'Something went wrong on the server. Try again, or tell your admin if it keeps happening.';
+
+/**
+ * Plain words for a failed request. Raw server text such as "Internal Server
+ * Error" is never shown. The API calls an area a "building", so that word is
+ * swapped in any message that is passed through.
+ */
+export function explainError(status, message) {
+  if (status === 403) return 'You do not have access to this. Ask an admin.';
+  if (status === 404) return 'It was not found. It may have been deleted.';
+  if (status >= 500) return SERVER_ERROR_COPY;
+  const text = String(message || '').trim();
+  if (!text) return 'Something went wrong.';
+  return text.replace(/\b(B|b)uilding(s?)\b/g, (_, b, plural) => `${b === 'B' ? 'A' : 'a'}rea${plural}`);
 }

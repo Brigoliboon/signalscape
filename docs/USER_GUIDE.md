@@ -133,7 +133,7 @@ Take a checkpoint when you arrive on a new floor if you can.
 
 ## 11. Live preview
 
-About once a minute, while the phone is online, the app asks the server for a quick heatmap of what you have collected and draws it under your trail as a smooth colour field (red strong, through yellow and green, to blue weak, the same colours as the maps) ("Heatmap preview · updated 14:32"). Offline it keeps the last one ("Heatmap preview: offline, showing the last one"). Until the first one arrives it says "Heatmap preview appears here about every minute while online." The preview is a guide to where signal is missing; the final map is made when you end the survey.
+About once a minute, while the phone is online, the app asks the server for a quick heatmap of what you have collected and draws it under your trail as a smooth colour field (rose weak, through amber and green, to aqua strong, the same colours as the maps) ("Heatmap preview · updated 14:32"). Offline it keeps the last one ("Heatmap preview: offline, showing the last one"). Until the first one arrives it says "Heatmap preview appears here about every minute while online." The preview is a guide to where signal is missing; the final map is made when you end the survey.
 
 ## 12. Ending the survey
 
@@ -163,15 +163,15 @@ The **clock icon** at the top right of the Buildings screen opens **Survey histo
 
 **Coverage in 3D** shows your floors stacked, each with a smooth heatmap, estimated access points and your walk.
 
-- **Reading the colours:** the heatmap is one continuous colour field. **Red** is a very strong signal (about -30 dBm), then orange, yellow, green, cyan and **dark blue** for a very weak one (-100 dBm). The **Legend** button in the top bar (it shows a small colour bar) opens the legend under it: a gradient bar with dBm ticks (-30, -45, -60, -75, -90, -100), with "Strong" on the left and "Weak" on the right, and under it your thresholds in words ("Good: -67 dBm or stronger", "Dead zone: weaker than -80 dBm").
-- **Thin black contour lines** run along places with the same signal, one line every 5 dBm. Many lines close together mean the signal changes quickly; red blocks still mark dead zones.
+- **Reading the colours:** the heatmap is one continuous colour field. **Deep rose** is a very weak signal (-100 dBm), then rose, amber, green, teal and **pale aqua** for a very strong one (about -30 dBm). The good, weak and dead colours are the same green, amber and rose as everywhere else in the app. The **Legend** button in the top bar (it shows a small colour bar) opens the legend: a gradient bar with dBm ticks (-100, -90, -80, -67, -50, -30), with "Weak" on the left and "Strong" on the right, and under it four steps with your limits (Dead, Weak, Good and Strong, for example "Good: -67 to -50 dBm").
+- **Two white lines** mark your good and dead limits (-67 and -80 dBm unless you changed them) and are always on. **Faint contour lines** run along places with the same signal, one line every 5 dBm. Many lines close together mean the signal changes quickly; dead zones are hatched.
 - **Faded** colour means few readings were close by, so treat it as a guess. Places with no reading within 5 m have no colour, and the edge of the coloured area fades out softly.
 - One finger rotates, two fingers pinch to zoom and slide to move.
 - Tap a spot on a floor to see the signal of the nearest measured cell and its level, for example "Ground: -52.9 dBm · Good". The colour is smooth, but this number is a real cell value.
 - **Legend:** on a phone it starts closed so it does not cover the view; tap **Legend** to open it and tap it again to close it. The page remembers your choice until you close the view. On a wide screen it starts open.
 - **Layers** opens a panel (a sheet at the bottom of a phone, a side panel on a wide screen; **Close** or the Layers button closes it). It has **Network** (all networks, strongest signal, or one network), **Floors** (show or hide each floor), **Heatmap** and **Markers**, each in its own box. The message you get when you tap a spot (for example "Ground: -52.9 dBm · Good") appears in a bar at the very bottom, above the panel, so nothing sits on top of anything else.
-  - **Heatmap:** the **Opacity** slider (10% to 100%) makes the colours more or less see-through. The **Min RSSI** slider hides everything weaker than the value you pick, from -100 to -30 dBm, which is a quick way to see only where the signal is good enough; its value shows next to it, for example "-75 dBm". **Contour lines** turns the black lines on or off.
-  - **Markers:** Estimated access points, Walked path, start and end (green Start, red End), and Highlight dead zones.
+  - **Heatmap:** the **Opacity** slider (10% to 100%) makes the colours more or less see-through. The **Min RSSI** slider hides everything weaker than the value you pick, from -100 to -30 dBm, which is a quick way to see only where the signal is good enough; its value shows next to it, for example "-75 dBm". **Contour lines** turns the faint lines on or off (the white limit lines stay).
+  - **Markers:** Estimated access points, Walked path, start and end (labelled Start and End), and Highlight dead zones. Access points within 3 m of each other share one marker, labelled with the first network and "+n" for the others; tap it to see them all. When labels would overlap, the less important ones hide until you turn the view.
 - The **2D map | 3D** switch at the top right of the app bar goes to the map.
 
 ## 15. The 2D satellite map
@@ -216,15 +216,15 @@ Open `https://signalscape.boonbrigoli.site` on a desktop browser and sign in wit
 The page has three parts, left to right: choose, look, understand.
 
 **Choose (left).**
-- Pick **One survey** or **Campus merge** at the top.
-- In One survey, narrow the list with **Site** and **Building**, then tick one survey. It opens at once. Surveys that are not processed yet are greyed out and say so; process them in the app first. When you arrive, the newest processed survey is already open.
-- In Campus merge, pick a **Site**, tick the surveys to combine (**All** and **None** help) and press **Merge**. This gives one coverage map and one set of routers for the whole site.
-- Admins also have **New site...**: name it and tick its buildings. An optional outdoor polygon can be set through the API.
+- Pick **One survey** or **Merge areas** at the top.
+- In One survey, narrow the list with **Site** and **Area**, then tick one survey. It opens at once. Surveys that are not processed yet are greyed out and say so; process them in the app first. When you arrive, the newest processed survey is already open.
+- In **Merge areas**, pick a **Site**, tick the surveys to combine (**All** and **None** help) and press **Merge**. This gives one coverage map for every selected area in the site.
+- Admins also have **New site...**: name it and tick its areas. An optional outdoor polygon can be set through the API.
 
 **Look (middle).**
 - **Coverage** draws the survey one floor at a time. Choose the floor with the chips above the map; a floor with nothing to draw is greyed out. Drag to move, scroll or use **+** and **-** to zoom, and **Fit** to start over. Hover over a cell to read its signal in dBm; hover over a router for its details. The legend and scale bar sit on the map. Dead cells are hatched, so you do not need to tell the colours apart.
 - **Routers** shows routers numbered on the map. Pick a **Network** to see its likely main router, its extenders and the links between them (solid is covered, dashed is partly weak, dotted is partly dead). Which router is the main one is a guess from signal strength.
-- **3D** opens the survey in the 3D viewer. Routers and 3D open for one survey at a time, so they are off in Campus merge.
+- **3D** opens the survey in the 3D viewer. Routers and 3D open for one survey at a time, so they are off in Merge areas; the bar above the map says so.
 - On keyboard: arrow keys move the map, **+** and **-** zoom, **0** fits it.
 
 **Understand (right).**

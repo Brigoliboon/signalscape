@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   LEVELS,
+  MAP_PALETTE,
+  SERVER_ERROR_COPY,
   aggregateFloors,
   boundsOf,
   buildHash,
@@ -9,6 +11,9 @@ import {
   cellColor,
   cellsFromGrid,
   defaultFloor,
+  emptyListCopy,
+  emptyMapCopy,
+  explainError,
   findCell,
   floorChoices,
   formatArea,
@@ -24,9 +29,11 @@ import {
   parseInline,
   parseMarkdown,
   sceneFromFeatures,
+  surveyMeta,
   surveysForScope,
   toGeo,
   toLocal,
+  viewForMode,
 } from '../../app/static/dashboard/lib.mjs';
 
 const thresholds = { good_dbm: -67, dead_dbm: -80 };
@@ -238,4 +245,59 @@ test('markdown from the report becomes blocks, never HTML', () => {
   assert.equal(blocks[5].type, 'paragraph');
   assert.equal(blocks[5].text, '<script>alert(1)</script>');
   assert.deepEqual(parseInline('a **b** `c` *d*').map((part) => part.type), ['text', 'strong', 'text', 'code', 'text', 'em']);
+});
+
+test('the 2D map takes every colour from one palette', () => {
+  assert.ok(Object.isFrozen(MAP_PALETTE));
+  assert.equal(MAP_PALETTE.cellAlpha, 0.9);
+  assert.equal(MAP_PALETTE.pin, '#4A90FF');
+  assert.equal(MAP_PALETTE.pinHalo, '#08090B');
+  assert.ok(MAP_PALETTE.pinHaloWidth > 2, 'the halo shows outside the 2 px ring');
+  for (const key of ['hatch', 'guide', 'linkOutline', 'linkCovered', 'linkNoData', 'pin', 'pinLow', 'pinRing', 'pinHalo']) {
+    assert.match(MAP_PALETTE[key], /^(#[0-9A-F]{6}|rgba\(\d+, \d+, \d+, [\d.]+\))$/i, key);
+  }
+  // The level colours stay the phone's.
+  assert.equal(LEVELS.good.color, '#22C55E');
+  assert.equal(LEVELS.fair.color, '#FBBF24');
+  assert.equal(LEVELS.dead.color, '#FB7185');
+});
+
+test('empty states speak to the role: a viewer is told nothing is shared yet', () => {
+  assert.equal(emptyListCopy('viewer', false), 'Nothing has been shared with you yet. Ask a surveyor to share a survey.');
+  assert.equal(emptyListCopy('surveyor', false), 'No surveys yet. Walk one with the phone app and process it.');
+  assert.equal(emptyListCopy('admin', false), 'No surveys yet. Walk one with the phone app and process it.');
+  // When the filters are what hides everything, every role gets the same hint.
+  for (const role of ['admin', 'surveyor', 'viewer']) {
+    assert.equal(emptyListCopy(role, true), 'No surveys here. Try another site or area.');
+  }
+  assert.equal(emptyMapCopy('viewer'), 'Shared surveys appear here. Nothing has been shared with you yet.');
+  assert.equal(emptyMapCopy('admin'), 'Surveys appear here once they are processed in the phone app.');
+  assert.equal(emptyMapCopy('surveyor'), 'Surveys appear here once they are processed in the phone app.');
+});
+
+test('a surveyor’s own list does not repeat their name on every row', () => {
+  assert.equal(surveyMeta('surveyor', '4 Dec 2026, 10:00', 'Boon Brigoli'), '4 Dec 2026, 10:00');
+  assert.equal(surveyMeta('admin', '4 Dec 2026, 10:00', 'Boon Brigoli'), '4 Dec 2026, 10:00 · Boon Brigoli');
+  assert.equal(surveyMeta('viewer', '4 Dec 2026, 10:00', 'Boon Brigoli'), '4 Dec 2026, 10:00 · Boon Brigoli');
+});
+
+test('errors are plain words, never raw server text', () => {
+  assert.equal(explainError(500, 'Internal Server Error'), SERVER_ERROR_COPY);
+  assert.equal(explainError(502, '502 Bad Gateway'), SERVER_ERROR_COPY);
+  assert.ok(!SERVER_ERROR_COPY.includes('Internal'));
+  assert.equal(explainError(403, 'Forbidden'), 'You do not have access to this. Ask an admin.');
+  assert.equal(explainError(404, 'Not Found'), 'It was not found. It may have been deleted.');
+  // The API calls an area a building; the page says area.
+  assert.equal(explainError(409, 'Building already in a site'), 'Area already in a site');
+  assert.equal(explainError(422, 'Unknown buildings: x'), 'Unknown areas: x');
+  assert.equal(explainError(422, ''), 'Something went wrong.');
+  assert.equal(explainError(0, 'Could not reach the server.'), 'Could not reach the server.');
+});
+
+test('Merge areas links open Coverage, as Routers and 3D need one survey', () => {
+  assert.equal(viewForMode('campus', '3d'), 'coverage');
+  assert.equal(viewForMode('campus', 'routers'), 'coverage');
+  assert.equal(viewForMode('survey', '3d'), '3d');
+  assert.equal(viewForMode('survey', undefined), 'coverage');
+  assert.equal(viewForMode(undefined, 'routers'), 'routers');
 });

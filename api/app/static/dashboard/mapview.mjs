@@ -2,17 +2,17 @@
 // read. It draws a scene of cells, router pins and links in local metres (see
 // lib.mjs) and reports what is under the pointer so the page can describe it.
 
-import { boundsOf, findCell, LEVELS } from './lib.mjs';
+import { boundsOf, findCell, LEVELS, MAP_PALETTE } from './lib.mjs';
 
 const MIN_SCALE = 0.25;
 const MAX_SCALE = 240;
 const FIT_PAD = { top: 40, right: 40, bottom: 88, left: 40 };
 const PIN_RADIUS = 9;
 const LINK_STYLE = {
-  covered: { color: '#60A5FA', dash: [], width: 2 },
+  covered: { color: MAP_PALETTE.linkCovered, dash: [], width: 2 },
   weak: { color: LEVELS.fair.color, dash: [9, 5], width: 2.5 },
   dead: { color: LEVELS.dead.color, dash: [2, 5], width: 3 },
-  no_data: { color: '#9DB0CC', dash: [4, 6], width: 1.5 },
+  no_data: { color: MAP_PALETTE.linkNoData, dash: [4, 6], width: 1.5 },
 };
 
 export class MapView {
@@ -258,7 +258,7 @@ export class MapView {
     tile.width = size;
     tile.height = size;
     const t = tile.getContext('2d');
-    t.strokeStyle = 'rgba(6, 10, 18, 0.55)';
+    t.strokeStyle = MAP_PALETTE.hatch;
     t.lineWidth = Math.max(1, this.ratio * 1.4);
     t.beginPath();
     t.moveTo(0, size);
@@ -297,7 +297,7 @@ export class MapView {
     const bottomRight = this.toWorld(this.width, this.height);
     const startX = Math.floor(topLeft.x / spacing) * spacing;
     const startY = Math.floor(bottomRight.y / spacing) * spacing;
-    ctx.fillStyle = 'rgba(157, 176, 204, 0.18)';
+    ctx.fillStyle = MAP_PALETTE.guide;
     let count = 0;
     for (let x = startX; x <= bottomRight.x && count < 40000; x += spacing) {
       for (let y = startY; y <= topLeft.y && count < 40000; y += spacing) {
@@ -317,7 +317,7 @@ export class MapView {
       const w = (cell.x1 - cell.x0) * side;
       const h = (cell.y1 - cell.y0) * side;
       if (a.x > this.width || a.y > this.height || a.x + w < 0 || a.y + h < 0) continue;
-      ctx.globalAlpha = 0.62;
+      ctx.globalAlpha = MAP_PALETTE.cellAlpha;
       ctx.fillStyle = LEVELS[cell.level].color;
       // A half-pixel overlap hides the seams between neighbouring cells.
       ctx.fillRect(a.x, a.y, w + 0.5, h + 0.5);
@@ -347,7 +347,7 @@ export class MapView {
       ctx.save();
       ctx.lineCap = 'round';
       // A dark under-stroke keeps the link readable over any cell colour.
-      ctx.strokeStyle = 'rgba(6, 10, 18, 0.85)';
+      ctx.strokeStyle = MAP_PALETTE.linkOutline;
       ctx.lineWidth = style.width + 3;
       ctx.setLineDash(style.dash);
       ctx.beginPath();
@@ -379,15 +379,23 @@ export class MapView {
       } else {
         ctx.arc(0, 0, PIN_RADIUS, 0, 2 * Math.PI);
       }
-      ctx.fillStyle = pin.low ? '#0D1524' : '#1D4ED8';
+      // A dark halo under the pin keeps it at 3:1 or more on green, amber
+      // and rose cells alike.
+      ctx.save();
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = MAP_PALETTE.pinHaloWidth;
+      ctx.strokeStyle = MAP_PALETTE.pinHalo;
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = pin.low ? MAP_PALETTE.pinLow : MAP_PALETTE.pin;
       ctx.fill();
       ctx.lineWidth = 2;
-      ctx.strokeStyle = '#EAF1FB';
+      ctx.strokeStyle = MAP_PALETTE.pinRing;
       ctx.setLineDash(pin.low ? [3, 2.5] : []);
       ctx.stroke();
       if (pin.number != null) {
         ctx.setLineDash([]);
-        ctx.fillStyle = '#EAF1FB';
+        ctx.fillStyle = MAP_PALETTE.pinRing;
         ctx.font = '700 11px ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';

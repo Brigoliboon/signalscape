@@ -1,0 +1,96 @@
+/* SignalScape Graphite tokens. dashboard.css reads only these; the 3D viewer
+   (viewer/viewer.css) mirrors the same values. Contrast numbers are against
+   --bg #08090B unless noted. */
+:root {
+  color-scheme: dark;
+
+  /* Neutrals: graphite, no blue tint */
+  --bg: #08090b;            /* page, map ground, 3D clear colour */
+  --surface: #0f1114;       /* panels, top bar */
+  --surface-2: #161a1f;     /* tiles, hover, inputs on panels */
+  --surface-3: #1e232a;     /* selected row, raised */
+  --outline: #262b33;       /* dividers (decorative, not a boundary that must be seen) */
+  --outline-strong: #67737f;/* control edges: 3.3 to 4.1:1 on every surface */
+  --text: #eceff3;          /* 17.3:1 */
+  --muted: #a0a9b6;         /* 8.4:1 */
+  --subtle: #8a94a2;        /* 6.5:1, section labels */
+  --inverse: #e9edf2;       /* primary button, selected segment, selected row edge */
+  --on-inverse: #0b0d10;    /* 16.6:1 on --inverse */
+
+  /* Brand accent: "Ion" */
+  --ion: #8e97ff;           /* 7.6:1. focus ring, links, brand mark, role badge, live indicators */
+  --ion-soft: rgba(142, 151, 255, 0.14);
+  --on-ion: #0b0d10;        /* 7.4:1 */
+
+  /* Signal levels: phone app colours, unchanged (app/lib/theme.dart) */
+  --good: #22c55e;
+  --fair: #fbbf24;          /* named "Weak" in the UI */
+  --dead: #fb7185;
+  --strong: #2dd4bf;        /* 3D and legend only */
+  --hatch: rgba(8, 9, 11, 0.7);
+  --danger: #b91c1c;        /* destructive buttons; white text 5.9:1 */
+
+  /* Unified ramp, weak to strong. The full 1 dBm table is RAMP_STOPS in viewer/heat.mjs
+     (and rampStops in app/lib/core/heatmap.dart). */
+  --ramp-30: #A5F3FC;
+  --ramp-35: #88E9E9;
+  --ramp-40: #66E0D6;
+  --ramp-45: #3AD6C3;
+  --ramp-50: #27CFA1;
+  --ramp-55: #23C979;
+  --ramp-60: #49C156;
+  --ramp-65: #7BB740;
+  --ramp-70: #ACB42D;
+  --ramp-75: #EEBE26;
+  --ramp-80: #FCA757;
+  --ramp-85: #FC8777;
+  --ramp-90: #F16479;
+  --ramp-95: #D8425A;
+  --ramp-100: #BE123C;
+  --ramp-gradient: linear-gradient(90deg, #be123c 0%, #fb7185 17%, #fca757 29%, #fbbf24 34%, #8fb02f 46%, #22c55e 60%, #2dd4bf 77%, #a5f3fc 100%);
+
+  /* Map marks */
+  --router: #4a90ff;        /* 2D router pin fill, 6.4:1 */
+  --ap-3d: #60a5fa;
+  --trail: #c4b5fd;
+  --threshold-line: rgba(236, 239, 243, 0.92);
+  /* Router identity palette (3D router mode). All >= 4.7:1 on --bg; min pair distance dE 18.6 (CAM02-UCS);
+     no green, amber, rose, teal or trail violet. Colour-blind users rely on the "Router n" label, always shown. */
+  --router-1: #3b82f6; --router-2: #f0abfc; --router-3: #ffffff; --router-4: #38bdf8;
+  --router-5: #8b5cf6; --router-6: #94a3b8; --router-7: #d946ef; --router-8: #bfdbfe;
+  --link-no-data: #67737f;
+
+  /* Type: system faces only (the CSP blocks web fonts) */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, "Roboto Mono", monospace;
+  --text-xs: 12px; --text-sm: 14px; --text-md: 16px; --text-lg: 20px; --text-xl: 24px; --text-2xl: 36px;
+  --lh-tight: 1.2; --lh: 1.5;
+  --weight: 400; --weight-medium: 550; --weight-bold: 650;
+  --tracking-caps: 0.1em;   /* mono caps labels */
+
+  /* Spacing, 4 px grid */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
+
+  /* Radius: instrument, small */
+  --radius-sm: 2px;  /* segments, tags */
+  --radius: 4px;     /* buttons, inputs, rows, chips */
+  --radius-lg: 6px;  /* cards, map frame, dialog */
+
+  /* Elevation: flat surfaces; shadow only on things that float */
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.55);   /* readout, toast, dialog, legend */
+  --shadow-none: none;
+
+  /* Focus */
+  --focus: 2px solid var(--ion);
+  --focus-offset: 2px;
+
+  /* Targets: 36 px for a mouse, 44 px for a coarse pointer */
+  --target: 36px;
+  --icon: 16px; --icon-lg: 20px; --icon-stroke: 1.75;
+
+  --fast: 120ms;
+  --topbar: 56px;
+  --scope-w: 320px;
+  --inspector-w: 368px;
+}
+@media (pointer: coarse) { :root { --target: 44px; } }
